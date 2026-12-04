@@ -1,47 +1,36 @@
 "use client";
 
-import { FC } from "react";
-import { VisuallyHidden } from "@react-aria/visually-hidden";
 import { SwitchProps, useSwitch } from "@heroui/react";
-import { useTheme } from "next-themes";
-import { useIsSSR } from "@react-aria/ssr";
-import clsx from "clsx";
-import Brightness4Icon from "@mui/icons-material/Brightness4";
 import BedtimeIcon from "@mui/icons-material/Bedtime";
-export interface ThemeSwitchProps {
-  className?: string;
-  classNames?: SwitchProps["classNames"];
-}
+import Brightness4Icon from "@mui/icons-material/Brightness4";
+import { useIsSSR } from "@react-aria/ssr";
+import { VisuallyHidden } from "@react-aria/visually-hidden";
+import clsx from "clsx";
+import { useTheme } from "next-themes";
 
-export const ThemeSwitch: FC<ThemeSwitchProps> = ({
+export function ThemeSwitch({
   className,
   classNames,
-}) => {
+}: {
+  className?: string;
+  classNames?: SwitchProps["classNames"];
+}) {
   const { theme, setTheme } = useTheme();
   const isSSR = useIsSSR();
+  const isSelected = theme === "light" || isSSR;
 
-  const onChange = () => {
-    theme === "light" ? setTheme("dark") : setTheme("light");
-  };
-
-  const {
-    Component,
-    slots,
-    isSelected,
-    getBaseProps,
-    getInputProps,
-    getWrapperProps,
-  } = useSwitch({
-    isSelected: theme === "light" || isSSR,
-    "aria-label": `Switch to ${theme === "light" || isSSR ? "dark" : "light"} mode`,
-    onChange,
-  });
+  const { Component, slots, getBaseProps, getInputProps, getWrapperProps } =
+    useSwitch({
+      isSelected,
+      "aria-label": `Switch to ${isSelected ? "dark" : "light"} mode`,
+      onChange: () => setTheme(theme === "light" ? "dark" : "light"),
+    });
 
   return (
     <Component
       {...getBaseProps({
         className: clsx(
-          "px-px transition-opacity hover:opacity-80 cursor-pointer",
+          "cursor-pointer px-px transition-opacity hover:opacity-80",
           className,
           classNames?.base
         ),
@@ -54,27 +43,17 @@ export const ThemeSwitch: FC<ThemeSwitchProps> = ({
         {...getWrapperProps()}
         className={slots.wrapper({
           class: clsx(
-            [
-              "w-auto h-auto",
-              "bg-transparent",
-              "rounded-lg",
-              "flex items-center justify-center",
-              "group-data-[selected=true]:bg-transparent",
-              "!text-default-500",
-              "pt-px",
-              "px-0",
-              "mx-0",
-            ],
+            "mx-0 flex h-auto w-auto items-center justify-center rounded-lg bg-transparent px-0 pt-px !text-default-500 group-data-[selected=true]:bg-transparent",
             classNames?.wrapper
           ),
         })}
       >
-        {!isSelected || isSSR ? (
-          <Brightness4Icon className="text-primary" />
-        ) : (
+        {isSelected && !isSSR ? (
           <BedtimeIcon className="text-primary" />
+        ) : (
+          <Brightness4Icon className="text-primary" />
         )}
       </div>
     </Component>
   );
-};
+}
