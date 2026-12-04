@@ -1,5 +1,6 @@
 export const siteConfig = {
   name: "SCCS Course Planner",
+  url: "https://plan.sccs.swarthmore.edu",
   description: "Version 2 of the Course Planner provided by SCCS",
   navItems: [
     {
