@@ -42,7 +42,7 @@ export default async function RootLayout({
 
   return (
     <CookiesProvider>
-      <NextAuthProvider>
+      <NextAuthProvider session={session}>
         <html suppressHydrationWarning lang="en">
           <head>
             <script
