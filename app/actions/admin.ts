@@ -1,16 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
+import { z } from "zod";
+
 import prisma from "@/lib/prisma";
-
-async function requireAdmin() {
-  const session = await auth();
-
-  if (session?.user?.role !== "admin") {
-    throw new Error("Unauthorized");
-  }
-}
+import { refreshAvgRating } from "@/lib/ratingStats";
+import { requireAdmin } from "@/lib/user";
 
 export async function getAdminDashboardData() {
   await requireAdmin();
@@ -54,14 +49,7 @@ export async function getAdminDashboardData() {
       _count: { year: true },
     }),
     prisma.rating.findMany({
-      include: {
-        User: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
+      include: { User: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.userActivity.findMany({
@@ -110,10 +98,12 @@ export async function getAdminDashboardData() {
 export async function deleteAdminRating(ratingId: number) {
   await requireAdmin();
 
-  await prisma.rating.delete({
-    where: { id: ratingId },
+  const { profUid } = await prisma.rating.delete({
+    where: { id: z.number().int().parse(ratingId) },
+    select: { profUid: true },
   });
 
+  await refreshAvgRating(profUid);
   revalidatePath("/admin");
   return { ok: true as const };
 }

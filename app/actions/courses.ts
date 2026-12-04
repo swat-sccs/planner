@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { findCourses } from "@/lib/courses";
+import { findCourses, getFilterOptions } from "@/lib/courses";
 import prisma from "@/lib/prisma";
 
 const text = z.string().max(100);
@@ -27,4 +27,9 @@ export async function getCourseDetails(id: number) {
       facultyMeet: { include: { meetingTimes: true } },
     },
   });
+}
+
+/** All scraped terms, newest first. */
+export async function getTerms() {
+  return (await getFilterOptions()).terms;
 }

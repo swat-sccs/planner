@@ -14,88 +14,83 @@ import {
   ModalHeader,
   Spinner,
 } from "@heroui/react";
-import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import RateReviewRoundedIcon from "@mui/icons-material/RateReviewRounded";
-import { Rating } from "@prisma/client";
-import { useEffect, useMemo, useState } from "react";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import NextLink from "next/link";
+import { useEffect, useState } from "react";
 
-import { getRatings } from "@/actions/getRatings";
+import {
+  getProfCourses,
+  getProfRatings,
+  type searchProfs,
+} from "@/actions/ratings";
+import { decodeHtml } from "@/lib/format";
+import { ratingColor } from "@/lib/ratings";
 
-type ProfessorDetailsModalProps = {
-  professor: any;
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
+export type Prof = Awaited<ReturnType<typeof searchProfs>>[number];
+
+type Details = {
+  ratings: Awaited<ReturnType<typeof getProfRatings>>;
+  courses: Awaited<ReturnType<typeof getProfCourses>>;
 };
 
+const mean = (values: number[]) =>
+  values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : null;
+
 export default function ProfessorDetailsModal({
-  professor,
+  prof,
   isOpen,
   onOpenChange,
-}: ProfessorDetailsModalProps) {
-  const [ratings, setRatings] = useState<Rating[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+}: {
+  prof: Prof;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}) {
+  const [details, setDetails] = useState<Details | "error">();
 
   useEffect(() => {
-    if (!isOpen || !professor?.uid) return;
+    if (!isOpen) return;
+    Promise.all([getProfRatings(prof.uid), getProfCourses(prof.id)])
+      .then(([ratings, courses]) => setDetails({ ratings, courses }))
+      .catch(() => setDetails("error"));
+  }, [isOpen, prof.uid, prof.id]);
 
-    let isCurrent = true;
-    setIsLoading(true);
-
-    getRatings(professor.uid)
-      .then((results) => {
-        if (isCurrent) setRatings(results);
-      })
-      .catch((error) => console.error(error))
-      .finally(() => {
-        if (isCurrent) setIsLoading(false);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [isOpen, professor?.uid]);
-
-  const courses = useMemo(() => {
-    const uniqueCourses = new Map<string, any>();
-
-    for (const course of professor?.courses || []) {
-      const key = `${course.subject}-${course.courseNumber}`;
-      if (!uniqueCourses.has(key)) uniqueCourses.set(key, course);
-    }
-
-    return Array.from(uniqueCourses.values());
-  }, [professor?.courses]);
-
-  const subjects = Array.from(
-    new Set(courses.map((course: any) => course.subject).filter(Boolean))
-  ) as string[];
-  const difficultyRatings = ratings.filter(
-    (rating) => rating.difficulty != null
+  const loaded = typeof details === "object";
+  const { ratings, courses }: Details = loaded
+    ? details
+    : { ratings: [], courses: [] };
+  const courseCodes = [
+    ...new Set(courses.map((c) => `${c.subject} ${c.courseNumber}`)),
+  ];
+  const difficulty = mean(ratings.flatMap((r) => r.difficulty ?? []));
+  const takeAgain = mean(
+    ratings.flatMap((r) => (r.takeAgain === null ? [] : Number(r.takeAgain)))
   );
-  const averageDifficulty = difficultyRatings.length
-    ? difficultyRatings.reduce(
-        (total, rating) => total + (rating.difficulty || 0),
-        0
-      ) / difficultyRatings.length
-    : null;
-  const takeAgainRatings = ratings.filter(
-    (rating) => rating.takeAgain != null
-  );
-  const takeAgainPercent = takeAgainRatings.length
-    ? Math.round(
-        (takeAgainRatings.filter((rating) => rating.takeAgain).length /
-          takeAgainRatings.length) *
-          100
-      )
-    : null;
-  const displayName = professor?.displayName?.replace("&#39;", "'") || "";
+  const displayName = decodeHtml(prof.displayName);
+  const stats = [
+    {
+      label: "Overall rating",
+      value: (
+        <>
+          <StarRoundedIcon className="text-warning" fontSize="small" />
+          {prof.avgRating?.toFixed(1) ?? "—"}
+        </>
+      ),
+    },
+    { label: "Difficulty", value: difficulty?.toFixed(1) ?? "—" },
+    {
+      label: "Would take again",
+      value: takeAgain === null ? "—" : `${Math.round(takeAgain * 100)}%`,
+    },
+    { label: "Student ratings", value: prof.numRatings },
+  ];
 
   return (
     <Modal
       classNames={{
-        // Keep the modal's layout viewport stable while a touch pinch changes
-        // visualViewport dimensions.
+        // Keep the layout viewport stable while a pinch changes visualViewport.
         wrapper: "!h-[100dvh]",
       }}
       isOpen={isOpen}
@@ -120,7 +115,7 @@ export default function ProfessorDetailsModal({
                   {displayName}
                 </h2>
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {subjects.map((subject) => (
+                  {prof.courses.map(({ subject }) => (
                     <Chip key={subject} size="sm" variant="flat">
                       {subject}
                     </Chip>
@@ -131,60 +126,30 @@ export default function ProfessorDetailsModal({
 
             <ModalBody className="gap-5 px-6 py-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Card className="border border-default-200 shadow-none">
-                  <CardBody className="gap-1 p-3">
-                    <span className="text-xs font-semibold text-default-500">
-                      Overall rating
-                    </span>
-                    <span className="flex items-center gap-1 text-xl font-bold">
-                      <StarRoundedIcon className="text-warning" fontSize="small" />
-                      {professor?.avgRating?.toFixed(1) || "—"}
-                    </span>
-                  </CardBody>
-                </Card>
-                <Card className="border border-default-200 shadow-none">
-                  <CardBody className="gap-1 p-3">
-                    <span className="text-xs font-semibold text-default-500">
-                      Difficulty
-                    </span>
-                    <span className="text-xl font-bold">
-                      {averageDifficulty?.toFixed(1) || "—"}
-                    </span>
-                  </CardBody>
-                </Card>
-                <Card className="border border-default-200 shadow-none">
-                  <CardBody className="gap-1 p-3">
-                    <span className="text-xs font-semibold text-default-500">
-                      Would take again
-                    </span>
-                    <span className="text-xl font-bold">
-                      {takeAgainPercent != null ? `${takeAgainPercent}%` : "—"}
-                    </span>
-                  </CardBody>
-                </Card>
-                <Card className="border border-default-200 shadow-none">
-                  <CardBody className="gap-1 p-3">
-                    <span className="text-xs font-semibold text-default-500">
-                      Student ratings
-                    </span>
-                    <span className="text-xl font-bold">
-                      {professor?.numRatings ?? ratings.length}
-                    </span>
-                  </CardBody>
-                </Card>
+                {stats.map(({ label, value }) => (
+                  <Card
+                    key={label}
+                    className="border border-default-200 shadow-none"
+                  >
+                    <CardBody className="gap-1 p-3">
+                      <span className="text-xs font-semibold text-default-500">
+                        {label}
+                      </span>
+                      <span className="flex items-center gap-1 text-xl font-bold">
+                        {value}
+                      </span>
+                    </CardBody>
+                  </Card>
+                ))}
               </div>
 
-              {courses.length > 0 ? (
+              {courseCodes.length > 0 ? (
                 <div>
                   <h3 className="text-sm font-bold">Courses taught</h3>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {courses.map((course: any) => (
-                      <Chip
-                        key={`${course.subject}-${course.courseNumber}`}
-                        size="sm"
-                        variant="bordered"
-                      >
-                        {course.subject} {course.courseNumber}
+                    {courseCodes.map((code) => (
+                      <Chip key={code} size="sm" variant="bordered">
+                        {code}
                       </Chip>
                     ))}
                   </div>
@@ -196,14 +161,15 @@ export default function ProfessorDetailsModal({
               <div>
                 <div className="flex items-center justify-between gap-4">
                   <h3 className="text-sm font-bold">Student reviews</h3>
-                  {!isLoading ? (
+                  {loaded ? (
                     <span className="text-xs text-default-500">
-                      {ratings.length} {ratings.length === 1 ? "review" : "reviews"}
+                      {ratings.length}{" "}
+                      {ratings.length === 1 ? "review" : "reviews"}
                     </span>
                   ) : null}
                 </div>
 
-                {isLoading ? (
+                {!details ? (
                   <div className="grid min-h-40 place-items-center">
                     <Spinner label="Loading reviews" />
                   </div>
@@ -226,13 +192,7 @@ export default function ProfessorDetailsModal({
                               </div>
                             </div>
                             <Chip
-                              color={
-                                (rating.overallRating || 0) >= 4
-                                  ? "success"
-                                  : (rating.overallRating || 0) >= 3
-                                    ? "warning"
-                                    : "danger"
-                              }
+                              color={ratingColor(rating.overallRating)}
                               size="sm"
                               startContent={
                                 <StarRoundedIcon
@@ -258,7 +218,9 @@ export default function ProfessorDetailsModal({
                 ) : (
                   <Card className="mt-3 border border-dashed border-default-300 shadow-none">
                     <CardBody className="py-8 text-center text-sm text-default-500">
-                      No student reviews are available yet.
+                      {details === "error"
+                        ? "Reviews could not be loaded. Please try again."
+                        : "No student reviews are available yet."}
                     </CardBody>
                   </Card>
                 )}
@@ -272,7 +234,7 @@ export default function ProfessorDetailsModal({
               <Button
                 as={NextLink}
                 className="bg-[#f46523] font-semibold text-white dark:bg-orange-400 dark:text-slate-950"
-                href={`/rating?prof=${professor.id}`}
+                href={`/rating?prof=${prof.id}`}
                 startContent={<RateReviewRoundedIcon fontSize="small" />}
               >
                 Rate this professor
