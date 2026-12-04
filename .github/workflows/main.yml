@@ -6,15 +6,18 @@ on:
   push:
     branches: ["main"]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: action-pack/gitlab-sync@v3
+      - uses: action-pack/gitlab-sync@da78dac226bb547413c713520f9422e43b4f7d7a # v3.05
         with:
           # GitLab repo URL
           url: https://gitlab.sccs.swarthmore.edu/sccs/planner.git
