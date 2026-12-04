@@ -13,7 +13,7 @@
   "overrides": {
     "@tanstack/react-virtual": "^3.11.2",
     "@internationalized/date": "^3.12.4",
-    "deepmerge": "file:vendor/deepmerge",
+    "deepmerge": "$deepmerge",
     "deepmerge-ts": "^8.0.2",
     "zod": "^4.6.7",
     "glob": "^14.0.6",
@@ -49,6 +49,7 @@
     "axios": "^1.7.9",
     "chart.js": "^4.4.8",
     "clsx": "2.1.1",
+    "deepmerge": "file:vendor/deepmerge",
     "eslint-config-next": "^16.4.3",
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
