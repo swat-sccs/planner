@@ -1,17 +1,8 @@
 services:
   planner:
     image: registry.sccs.swarthmore.edu/sccs/planner/planner:${IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: ./Dockerfile
-    restart: unless-stopped
     env_file:
       - .env
-    environment:
-      NODE_ENV: production
-      DOMAIN: https://plan.sccs.swarthmore.edu
-    depends_on:
-      - planner-db
     deploy:
       replicas: 2
       update_config:
@@ -37,27 +28,31 @@ services:
         - "traefik.enable=true"
         - "traefik.docker.network=traefik"
         - "traefik.http.routers.planner.entrypoints=https"
-        - "traefik.http.routers.planner.rule=Host(`plan.sccs.swarthmore.edu`) && !PathPrefix(`/pgadmin`)"
+        - "traefik.http.routers.planner.rule=Host(`plan.sccs.swarthmore.edu`)"
         - "traefik.http.routers.planner.tls=true"
         - "traefik.http.routers.planner.tls.certresolver=letsEncrypt"
         - "traefik.http.services.planner.loadbalancer.server.port=3000"
-        # For Redirect
         - "traefik.http.middlewares.scheduleRedirect.headers.accesscontrolallowmethods=GET,OPTIONS,PUT"
         - "traefik.http.middlewares.scheduleRedirect.headers.accesscontrolallowheaders=*"
         - "traefik.http.middlewares.scheduleRedirect.headers.accesscontrolalloworiginlist=https://schedule.sccs.swarthmore.edu, https://plan.sccs.swarthmore.edu"
         - "traefik.http.middlewares.scheduleRedirect.headers.accesscontrolmaxage=100"
         - "traefik.http.middlewares.scheduleRedirect.headers.addvaryheader=true"
         - "traefik.http.routers.planner.middlewares=scheduleRedirect"
-    command: ["./docker-startup.sh"]
     networks:
       - traefik
       - internal
     healthcheck:
-      test: ["CMD", "curl", "--fail", "-G", "http://localhost:3000"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
-      retries: 12
-      start_period: 150s
+      retries: 3
+      start_period: 60s
 
   planner-db:
     hostname: planner-db
@@ -66,7 +61,6 @@ services:
       placement:
         constraints:
           - node.role == manager
-
     volumes:
       - planner-dbdata:/var/lib/postgresql/data
     env_file:
@@ -84,34 +78,17 @@ services:
       retries: 5
       start_period: 30s
 
+  # Internal only: no published port or Traefik router.
   planner-pgadmin:
     image: dpage/pgadmin4
-    container_name: planner-pgadmin
-    restart: always
-    ports:
-      - 8888:8888
     env_file:
       - .env
-    environment:
-      SCRIPT_NAME: /pgadmin
     deploy:
       placement:
         constraints:
           - node.role == manager
-
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=traefik"
-        - "traefik.http.routers.planner_pgadmin.entrypoints=https"
-        - "traefik.http.routers.planner_pgadmin.rule=Host(`plan.sccs.swarthmore.edu`) && PathPrefix(`/pgadmin`)"
-        - "traefik.http.routers.planner_pgadmin.tls=true"
-        - "traefik.http.routers.planner_pgadmin.tls.certresolver=letsEncrypt"
-        - "traefik.http.services.planner_pgadmin.loadbalancer.server.port=8888"
-    depends_on:
-      - planner-db
     networks:
       - internal
-      - traefik
     volumes:
       - planner-pgadmindata:/var/lib/pgadmin
 
@@ -121,23 +98,15 @@ services:
       placement:
         constraints:
           - node.role == manager
-    build:
-      context: .
-      dockerfile: ./Dockerfile.cron
-    restart: unless-stopped
     env_file:
       - .env
-    depends_on:
-      - planner-db
     networks:
       - internal
 
-# (re)define traefik proxy network
 networks:
   internal:
     driver: overlay
   traefik:
-    # defined elsewhere
     external: true
 
 volumes:

@@ -1,35 +1,25 @@
 "use client";
-import {
-  Avatar,
-  Card,
-  CardBody,
-  Chip,
-  useDisclosure,
-} from "@heroui/react";
+
+import { Avatar, Card, CardBody, Chip, useDisclosure } from "@heroui/react";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
-import ProfessorDetailsModal from "./ProfessorDetailsModal";
 
-export default function ProfCard(props: any) {
+import ProfessorDetailsModal, {
+  type Prof,
+} from "@/components/profs/ProfessorDetailsModal";
+import { decodeHtml } from "@/lib/format";
+import { ratingColor } from "@/lib/ratings";
+
+export default function ProfCard({ prof }: { prof: Prof }) {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
-  const getUniqueSubjects = (courses: any) => {
-    return Array.from(
-      new Set(courses?.map((course: any) => course.subject).filter(Boolean))
-    ) as string[];
-  };
-
-  const subjects = getUniqueSubjects(props.prof.courses);
-  const rating = props.prof.avgRating;
-  const ratingColor =
-    rating >= 4 ? "success" : rating >= 3 ? "warning" : "danger";
-  const displayName = props.prof.displayName.replace("&#39;", "'");
+  const subjects = prof.courses.map(({ subject }) => subject);
+  const displayName = decodeHtml(prof.displayName);
 
   return (
     <>
       <Card
         as="article"
         isPressable
-        key={props.prof.id}
         className="group min-h-48 w-full border border-default-200 bg-content1/80 shadow-sm transition-colors hover:border-primary/30 hover:bg-content2"
         shadow="none"
         onPress={onOpen}
@@ -38,36 +28,31 @@ export default function ProfCard(props: any) {
           <div className="flex items-start gap-4">
             <Avatar
               className="shrink-0 bg-primary/10 text-primary"
-              classNames={{
-                name: "text-lg font-bold",
-              }}
+              classNames={{ name: "text-lg font-bold" }}
               name={displayName}
               size="lg"
               showFallback
             />
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="truncate text-lg font-bold tracking-tight text-foreground">
-                    {displayName}
-                  </h2>
-                  <p className="mt-0.5 text-xs font-medium text-default-500">
-                    {props.prof.numRatings}{" "}
-                    {props.prof.numRatings === 1 ? "rating" : "ratings"}
-                  </p>
-                </div>
-                <Chip
-                  color={ratingColor}
-                  size="sm"
-                  startContent={
-                    <StarRoundedIcon className="ml-0.5" fontSize="small" />
-                  }
-                  variant="flat"
-                >
-                  <span className="font-bold">{rating?.toFixed(1)}</span>
-                </Chip>
+            <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold tracking-tight text-foreground">
+                  {displayName}
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-default-500">
+                  {prof.numRatings}{" "}
+                  {prof.numRatings === 1 ? "rating" : "ratings"}
+                </p>
               </div>
+              <Chip
+                color={ratingColor(prof.avgRating)}
+                size="sm"
+                startContent={
+                  <StarRoundedIcon className="ml-0.5" fontSize="small" />
+                }
+                variant="flat"
+              >
+                <span className="font-bold">{prof.avgRating?.toFixed(1)}</span>
+              </Chip>
             </div>
           </div>
 
@@ -97,7 +82,7 @@ export default function ProfCard(props: any) {
       </Card>
 
       <ProfessorDetailsModal
-        professor={props.prof}
+        prof={prof}
         isOpen={isOpen}
         onOpenChange={onOpenChange}
       />

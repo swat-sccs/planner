@@ -1,0 +1,16 @@
+.git
+.next
+node_modules
+coverage
+certificates
+postgres
+pgadmin-data
+public/sw*
+public/swe-worker*
+swatscraper/.git
+next-env.d.ts
+*.tsbuildinfo
+**/.env*
+**/*.log
+**/*.pem
+**/.DS_Store

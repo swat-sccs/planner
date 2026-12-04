@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { getSemesterDateSuggestion } from "@/lib/semesterDates";
+import { getUser } from "@/lib/user";
 
 export async function GET(request: NextRequest) {
-  const session = await auth();
+  const user = await getUser();
   const planId = Number(request.nextUrl.searchParams.get("id"));
 
-  if (!session?.user?.id) {
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!Number.isInteger(planId) || planId <= 0) {
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
   const coursePlan = await prisma.coursePlan.findFirst({
     where: {
       id: planId,
-      User: { uuid: session.user.id },
+      userId: user.id,
     },
     select: {
       courses: {

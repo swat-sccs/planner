@@ -1,25 +1,26 @@
 services:
   planner:
-    build:
-      context: .
-      dockerfile: ./Dockerfile
+    build: .
     restart: unless-stopped
     env_file:
       - .env
-    environment:
-      NODE_ENV: production
-      DOMAIN: https://plan.sccs.swarthmore.edu
     depends_on:
-      - planner-db
-    command: ["./docker-startup.sh"]
+      planner-db:
+        condition: service_healthy
     networks:
       - internal
     healthcheck:
-      test: ["CMD", "curl", "--fail", "-G", "http://localhost:3000"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
-      retries: 12
-      start_period: 150s
+      retries: 3
+      start_period: 60s
 
   planner-db:
     hostname: planner-db
@@ -42,11 +43,10 @@ services:
       retries: 5
       start_period: 20s
 
-
   planner-cron:
     build:
       context: .
-      dockerfile: ./Dockerfile.cron
+      dockerfile: Dockerfile.cron
     restart: unless-stopped
     env_file:
       - .env
@@ -66,9 +66,3 @@ volumes:
       type: nfs
       o: "nfsvers=4,addr=130.58.218.26,rw,nolock,soft"
       device: ":/volumes/planner-dbdata"
-  planner-pgadmindata:
-    name: planner-pgadmindata
-    driver_opts:
-      type: nfs
-      o: "nfsvers=4,addr=130.58.218.26,rw,nolock,soft"
-      device: ":/volumes/planner-pgadmindata"

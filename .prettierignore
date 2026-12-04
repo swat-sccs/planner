@@ -1,0 +1,6 @@
+package-lock.json
+prisma/migrations
+vendor
+swatscraper
+public/sw*
+public/swe-worker*

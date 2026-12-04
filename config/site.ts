@@ -1,7 +1,6 @@
-export type SiteConfig = typeof siteConfig;
-
 export const siteConfig = {
   name: "SCCS Course Planner",
+  url: "https://plan.sccs.swarthmore.edu",
   description: "Version 2 of the Course Planner provided by SCCS",
   navItems: [
     {
@@ -25,23 +24,6 @@ export const siteConfig = {
       href: "/stats",
     },
   ],
-  navMenuItems: [
-    {
-      label: "Plan",
-      href: "/",
-    },
-    {
-      label: "Calendar",
-      href: "/calendar",
-    },
-  ],
-  links: {
-    github: "https://github.com/heroui-inc/heroui",
-    twitter: "https://x.com/hero_ui",
-    docs: "https://v2.heroui.com",
-    discord: "https://discord.gg/9b6yyZKmH4",
-    sponsor: "https://patreon.com/jrgarciadev",
-  },
 };
 
 export const sccsLD = {

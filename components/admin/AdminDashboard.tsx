@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   Button,
   Card,
@@ -31,45 +31,12 @@ import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import ThumbUpAltRoundedIcon from "@mui/icons-material/ThumbUpAltRounded";
 import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
 import ShowChartRoundedIcon from "@mui/icons-material/ShowChartRounded";
-import { deleteAdminRating } from "@/actions/admin";
 
-type Rating = {
-  id: number;
-  courseSubject: string | null;
-  courseNumber: string | null;
-  courseName: string | null;
-  profDisplayName: string | null;
-  yearTaken: number | null;
-  termTaken: string | null;
-  overallRating: number | null;
-  difficulty: number | null;
-  takeAgain: boolean | null;
-  review: string | null;
-  grade: string | null;
-  createdAt: string;
-  User: {
-    name: string | null;
-    email: string;
-  } | null;
-};
+import { deleteAdminRating, type getAdminDashboardData } from "@/actions/admin";
+import { termLabel } from "@/lib/format";
 
-type DashboardData = {
-  stats: {
-    userCount: number;
-    planCount: number;
-    ratingCount: number;
-    visibleCourseCount: number;
-    facultyCount: number;
-    recentRatingCount: number;
-    averageOverallRating: number | null;
-    averageDifficulty: number | null;
-    takeAgainRate: number | null;
-    plansPerUser: number;
-    mostPopularTerm: { year: string; count: number } | undefined;
-  };
-  ratings: Rating[];
-  dailyActiveUsers: string[];
-};
+type DashboardData = Awaited<ReturnType<typeof getAdminDashboardData>>;
+type Rating = DashboardData["ratings"][number];
 
 const ROWS_PER_PAGE = 15;
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -78,20 +45,11 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 });
 
-function formatTerm(term?: string) {
-  if (!term) return "No term data";
-  return term.replace(/^F/, "Fall ").replace(/^S/, "Spring ");
-}
-
 const activityDateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
-
-function getUtcDateKey(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
 
 function DailyUsageChart({ dailyActiveUsers }: { dailyActiveUsers: string[] }) {
   const [range, setRange] = useState<7 | 30 | 60>(30);
@@ -110,12 +68,18 @@ function DailyUsageChart({ dailyActiveUsers }: { dailyActiveUsers: string[] }) {
     return Array.from({ length: range }, (_, index) => {
       const date = new Date(end);
       date.setUTCDate(end.getUTCDate() - (range - index - 1));
-      return { date, count: visitsByDate.get(getUtcDateKey(date)) || 0 };
+      return {
+        date,
+        count: visitsByDate.get(date.toISOString().slice(0, 10)) || 0,
+      };
     });
   }, [dailyActiveUsers, range]);
 
   const maxCount = Math.max(...points.map((point) => point.count), 1);
-  const totalActiveDays = points.reduce((total, point) => total + point.count, 0);
+  const totalActiveDays = points.reduce(
+    (total, point) => total + point.count,
+    0
+  );
   const polylinePoints = points
     .map((point, index) => {
       const x = (index / Math.max(points.length - 1, 1)) * 100;
@@ -131,10 +95,13 @@ function DailyUsageChart({ dailyActiveUsers }: { dailyActiveUsers: string[] }) {
           <div>
             <div className="flex items-center gap-2">
               <ShowChartRoundedIcon className="text-primary" fontSize="small" />
-              <h2 className="font-bold text-foreground">Daily active students</h2>
+              <h2 className="font-bold text-foreground">
+                Daily active students
+              </h2>
             </div>
             <p className="mt-1 text-xs text-default-500">
-              {totalActiveDays.toLocaleString()} signed-in visits in the last {range} days
+              {totalActiveDays.toLocaleString()} signed-in visits in the last{" "}
+              {range} days
             </p>
           </div>
           <div className="flex rounded-lg bg-default-100 p-1">
@@ -161,7 +128,14 @@ function DailyUsageChart({ dailyActiveUsers }: { dailyActiveUsers: string[] }) {
             role="img"
             viewBox="0 0 100 100"
           >
-            <line stroke="currentColor" className="text-default-200" x1="0" x2="100" y1="93" y2="93" />
+            <line
+              stroke="currentColor"
+              className="text-default-200"
+              x1="0"
+              x2="100"
+              y1="93"
+              y2="93"
+            />
             <polyline
               fill="none"
               points={polylinePoints}
@@ -176,11 +150,14 @@ function DailyUsageChart({ dailyActiveUsers }: { dailyActiveUsers: string[] }) {
           <div className="flex justify-between pt-1 text-[11px] text-default-400">
             <span>{activityDateFormatter.format(points[0].date)}</span>
             <span>{maxCount} active</span>
-            <span>{activityDateFormatter.format(points[points.length - 1].date)}</span>
+            <span>
+              {activityDateFormatter.format(points[points.length - 1].date)}
+            </span>
           </div>
         </div>
         <p className="text-[11px] text-default-400">
-          Tracks one visit per signed-in student per UTC day. Collection begins with this release.
+          Tracks one visit per signed-in student per UTC day. Collection begins
+          with this release.
         </p>
       </CardBody>
     </Card>
@@ -196,7 +173,7 @@ function MetricCard({
   label: string;
   value: string;
   detail: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
 }) {
   return (
     <Card className="border border-default-200 bg-content1/85 shadow-sm">
@@ -216,17 +193,14 @@ function MetricCard({
   );
 }
 
-export default function AdminDashboard({
-  initialData,
-}: {
-  initialData: DashboardData;
-}) {
-  const [ratings, setRatings] = useState(initialData.ratings);
+export default function AdminDashboard({ data }: { data: DashboardData }) {
+  const { stats, ratings, dailyActiveUsers } = data;
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [ratingToView, setRatingToView] = useState<Rating | null>(null);
   const [ratingToDelete, setRatingToDelete] = useState<Rating | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
 
   const filteredRatings = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -261,16 +235,13 @@ export default function AdminDashboard({
     setIsDeleting(true);
     try {
       await deleteAdminRating(ratingToDelete.id);
-      setRatings((current) =>
-        current.filter((rating) => rating.id !== ratingToDelete.id)
-      );
       setRatingToDelete(null);
+    } catch {
+      setDeleteFailed(true);
     } finally {
       setIsDeleting(false);
     }
   }
-
-  const { stats } = initialData;
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pb-6 pt-2 lg:h-[80vh] lg:min-h-0 lg:px-0 lg:pb-0">
@@ -286,7 +257,7 @@ export default function AdminDashboard({
           value={stats.planCount.toLocaleString()}
           detail={
             stats.mostPopularTerm
-              ? `${formatTerm(stats.mostPopularTerm.year)} leads with ${stats.mostPopularTerm.count.toLocaleString()}`
+              ? `${termLabel(stats.mostPopularTerm.year)} leads with ${stats.mostPopularTerm.count.toLocaleString()}`
               : "No term data yet"
           }
           icon={<CalendarMonthRoundedIcon />}
@@ -305,50 +276,44 @@ export default function AdminDashboard({
         />
       </section>
 
-      <DailyUsageChart dailyActiveUsers={initialData.dailyActiveUsers} />
+      <DailyUsageChart dailyActiveUsers={dailyActiveUsers} />
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card className="border border-default-200 bg-content1/70 shadow-none">
-          <CardBody className="flex flex-row items-center gap-3 px-4 py-3">
-            <StarRoundedIcon className="text-warning" />
-            <div>
-              <p className="text-xs font-semibold text-default-500">
-                Average rating
-              </p>
-              <p className="font-bold text-foreground">
-                {stats.averageOverallRating?.toFixed(2) ?? "—"} / 5
-              </p>
-            </div>
-          </CardBody>
-        </Card>
-        <Card className="border border-default-200 bg-content1/70 shadow-none">
-          <CardBody className="flex flex-row items-center gap-3 px-4 py-3">
-            <TrendingUpRoundedIcon className="text-secondary" />
-            <div>
-              <p className="text-xs font-semibold text-default-500">
-                Average difficulty
-              </p>
-              <p className="font-bold text-foreground">
-                {stats.averageDifficulty?.toFixed(2) ?? "—"} / 5
-              </p>
-            </div>
-          </CardBody>
-        </Card>
-        <Card className="border border-default-200 bg-content1/70 shadow-none">
-          <CardBody className="flex flex-row items-center gap-3 px-4 py-3">
-            <ThumbUpAltRoundedIcon className="text-success" />
-            <div>
-              <p className="text-xs font-semibold text-default-500">
-                Would take again
-              </p>
-              <p className="font-bold text-foreground">
-                {stats.takeAgainRate === null
-                  ? "—"
-                  : `${Math.round(stats.takeAgainRate)}%`}
-              </p>
-            </div>
-          </CardBody>
-        </Card>
+        {[
+          {
+            label: "Average rating",
+            value: `${stats.averageOverallRating?.toFixed(2) ?? "—"} / 5`,
+            icon: <StarRoundedIcon className="text-warning" />,
+          },
+          {
+            label: "Average difficulty",
+            value: `${stats.averageDifficulty?.toFixed(2) ?? "—"} / 5`,
+            icon: <TrendingUpRoundedIcon className="text-secondary" />,
+          },
+          {
+            label: "Would take again",
+            value:
+              stats.takeAgainRate === null
+                ? "—"
+                : `${Math.round(stats.takeAgainRate)}%`,
+            icon: <ThumbUpAltRoundedIcon className="text-success" />,
+          },
+        ].map(({ label, value, icon }) => (
+          <Card
+            key={label}
+            className="border border-default-200 bg-content1/70 shadow-none"
+          >
+            <CardBody className="flex flex-row items-center gap-3 px-4 py-3">
+              {icon}
+              <div>
+                <p className="text-xs font-semibold text-default-500">
+                  {label}
+                </p>
+                <p className="font-bold text-foreground">{value}</p>
+              </div>
+            </CardBody>
+          </Card>
+        ))}
       </section>
 
       <Card className="min-h-[440px] flex-1 border border-default-200 bg-content1/85 shadow-sm lg:min-h-0">
@@ -373,7 +338,10 @@ export default function AdminDashboard({
               isClearable
               placeholder="Search people, courses, or review text"
               startContent={
-                <SearchRoundedIcon className="text-default-400" fontSize="small" />
+                <SearchRoundedIcon
+                  className="text-default-400"
+                  fontSize="small"
+                />
               }
               value={query}
               variant="bordered"
@@ -434,7 +402,9 @@ export default function AdminDashboard({
                         <p className="truncate text-xs text-default-400">
                           {[rating.courseSubject, rating.courseNumber]
                             .filter(Boolean)
-                            .join(" ") || rating.courseName || "Unknown course"}
+                            .join(" ") ||
+                            rating.courseName ||
+                            "Unknown course"}
                         </p>
                       </div>
                     </TableCell>
@@ -471,7 +441,10 @@ export default function AdminDashboard({
                         size="sm"
                         variant="light"
                         onClick={(event) => event.stopPropagation()}
-                        onPress={() => setRatingToDelete(rating)}
+                        onPress={() => {
+                          setDeleteFailed(false);
+                          setRatingToDelete(rating);
+                        }}
                       >
                         <DeleteOutlineRoundedIcon fontSize="small" />
                       </Button>
@@ -522,7 +495,9 @@ export default function AdminDashboard({
                 <p className="text-sm font-normal text-default-500">
                   {[ratingToView?.courseSubject, ratingToView?.courseNumber]
                     .filter(Boolean)
-                    .join(" ") || ratingToView?.courseName || "Unknown course"}
+                    .join(" ") ||
+                    ratingToView?.courseName ||
+                    "Unknown course"}
                 </p>
               </ModalHeader>
 
@@ -535,7 +510,8 @@ export default function AdminDashboard({
                     Difficulty {ratingToView?.difficulty ?? "—"} / 5
                   </Chip>
                   <Chip size="sm" variant="flat">
-                    Take again: {ratingToView?.takeAgain === null
+                    Take again:{" "}
+                    {ratingToView?.takeAgain === null
                       ? "Not answered"
                       : ratingToView?.takeAgain
                         ? "Yes"
@@ -562,7 +538,9 @@ export default function AdminDashboard({
                   <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-400">
                     <span>{ratingToView?.User?.email || "No email"}</span>
                     {ratingToView ? (
-                      <span>{dateFormatter.format(new Date(ratingToView.createdAt))}</span>
+                      <span>
+                        {dateFormatter.format(new Date(ratingToView.createdAt))}
+                      </span>
                     ) : null}
                   </div>
                 </div>
@@ -573,7 +551,8 @@ export default function AdminDashboard({
                   </h3>
                   <div className="min-h-24 flex-1 overflow-y-auto rounded-xl border border-default-200 bg-default-50/60 p-4 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent">
                     <p className="whitespace-pre-wrap break-words text-sm leading-7 text-default-700">
-                      {ratingToView?.review || "No written review was provided."}
+                      {ratingToView?.review ||
+                        "No written review was provided."}
                     </p>
                   </div>
                 </section>
@@ -605,6 +584,11 @@ export default function AdminDashboard({
               </span>
               . This action cannot be undone.
             </p>
+            {deleteFailed ? (
+              <p className="text-sm text-danger">
+                The review could not be deleted. Please try again.
+              </p>
+            ) : null}
           </ModalBody>
           <ModalFooter>
             <Button

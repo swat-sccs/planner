@@ -1,4 +1,3 @@
-"use client";
 import {
   Button,
   Card,
@@ -6,307 +5,175 @@ import {
   CardFooter,
   CardHeader,
   Chip,
-  useDisclosure,
 } from "@heroui/react";
-import Image from "next/image";
-import { tv } from "tailwind-variants";
-import axios from "axios";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
-import { generateColorFromName } from "../components/primitives";
-import { Error } from "@mui/icons-material";
-import { getPlanCookie, setSelectedCookie } from "app/actions/actions";
-import { useEffect, useState } from "react";
-import {
-  getCourseIds,
-  getPlanCourses,
-  updateDBPlan,
-} from "app/actions/getCourses";
-import { useRouter } from "next/navigation";
-import moment from "moment";
-import { useSession } from "next-auth/react";
-import CourseDetailsModal from "./CourseDetailsModal";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import ErrorIcon from "@mui/icons-material/Error";
 
-export const card = tv({
-  slots: {
-    base: `bg-light_foreground min-h-32 w-[98%] rounded-md scroll-none drop-shadow-lg hover:transition-all duration-500 md:hover:translate-y-0.5 ease-in-out md:hover:drop-shadow-none`,
-    role: "font-bold text-primary ",
-  },
-});
+import { generateColorFromName } from "@/components/primitives";
+import type { CourseCardData } from "@/lib/courses";
+import { decodeHtml } from "@/lib/format";
+import { WEEKDAYS, clockTime, type Weekday } from "@/lib/schedule";
 
-const { base, role } = card();
+const DAYS: Record<Weekday, [label: string, color: string]> = {
+  sunday: ["Su", "#ffbe0b"],
+  monday: ["M", "#4CB944"],
+  tuesday: ["T", "#fb5607"],
+  wednesday: ["W", "#ff006e"],
+  thursday: ["TH", "#8338ec"],
+  friday: ["F", "#3a86ff"],
+  saturday: ["Sa", "#06aed5"],
+};
 
-export default function CourseCard(props: any) {
-  const { isOpen, onOpen, onOpenChange } = useDisclosure();
+const ratingColor = (rating: number | null) =>
+  rating === null
+    ? "bg-default-400"
+    : rating >= 4
+      ? "bg-green-500"
+      : rating >= 3
+        ? "bg-amber-500"
+        : "bg-red-500";
 
-  const color = generateColorFromName(props.course.subject);
+export default function CourseCard({
+  course,
+  added,
+  onAdd,
+  onOpen,
+}: {
+  course: CourseCardData;
+  added: boolean;
+  onAdd: (course: CourseCardData) => void;
+  onOpen: (course: CourseCardData) => void;
+}) {
+  const { instructor, sectionAttributes } = course;
+  const meeting = course.facultyMeet.meetingTimes;
+  const color = generateColorFromName(course.subject);
 
-  const { data: session, status } = useSession();
-
-  const color_mappings: { [key: string]: string } = {
-    "0": "#4CB944",
-    "1": "#fb5607",
-    "2": "#ff006e",
-    "3": "#8338ec",
-    "4": "#3a86ff",
-  };
-
-  const days = {
-    M: props.course.facultyMeet.meetingTimes.monday,
-    T: props.course.facultyMeet.meetingTimes.tuesday,
-    W: props.course.facultyMeet.meetingTimes.wednesday,
-    TH: props.course.facultyMeet.meetingTimes.thursday,
-    F: props.course.facultyMeet.meetingTimes.friday,
-  };
-
-  const coloredDays = Object.entries(days).map((item, index) => {
-    if (item[1]) {
-      return (
-        <div
-          key={index}
-          className="flex w-6 h-6 lg:w-8 lg:h-8 rounded-md justify-center items-center"
-          style={{ backgroundColor: color_mappings[index] }}
-        >
-          <p className="font-bold text-sm lg:text-base  text-white">
-            {item[0]}
-          </p>
-        </div>
-      );
-    }
-
-    return null;
-  });
-
-  const attributeCodes = props.course.sectionAttributes.map(
-    (item: any, index: number) => {
-      if (item) {
-        return (
-          <Chip key={index} size="sm" variant={"bordered"}>
-            <div className="">{" " + item.code + " "}</div>
-          </Chip>
-        );
-      }
-
-      return null;
-    }
-  );
   return (
-    //onClick={() => updateCourses(props.course)}
-    <div className={session ? "cursor-pointer" : " cursor-default"}>
-      <Card
-        as="article"
-        isPressable
-        onPress={onOpen}
-        key={props.course.id}
-        isHoverable={session != null}
-        className={base()}
-        shadow="sm"
-      >
-        <div className={`absolute top-0 left-0 h-full z-50 w-2 ${color}`} />
-        <CardHeader className="pl-6">
-          <div className="flex items-center flex-row justify-between w-full">
-            <div className="flex flex-col">
-              <h1 className="font-bold text-md lg:text-2xl text-left">
-                {props.course.courseTitle.replace("&amp;", "&")}
-              </h1>
-              <h2 className="flex text-sm lg:text-lg text-left">
-                {props.course.subject} {props.course.courseNumber} |{" "}
-                {props.course.creditHours} credit(s)
-                {props.course.sectionAttributes.length > 0 && (
-                  <>
-                    <div className="hidden sm:flex max-w-48 flex-row flex-wrap gap-1 md:max-w-full">
-                      &nbsp;|&nbsp;{attributeCodes}
-                    </div>
-                  </>
-                )}
-              </h2>
-            </div>
-            <div className="flex items-center">
-              <div className="relative h-14  lg:h-20 rounded-md">
-                {/*
-                <Image
-                  // src={"https://www.swarthmore.edu/sites/default/files/styles/headshot/public/assets/images/user_photos/cmurphy4.jpg.webp"}
-                  alt={props.course.instructor.displayName.replace(
-                    "&#39;",
-                    "'"
-                  )}
-                  fill
-                  className="object-cover overflow-clip"
-                  sizes="(max-width: 768px) 30vw, (max-width: 1200px) 20vw, 15vw"
-                  loading={"lazy"}
-                  src={
-                    "https://cdn.vectorstock.com/i/500p/08/19/gray-photo-placeholder-icon-design-ui-vector-35850819.jpg"
-                  }
-                />
-                 */}
-                <Chip
-                  size="md"
-                  variant="flat"
-                  className={`justify-self-end ${color} text-white `}
-                >
-                  {props.course.year.slice(0, 1) + props.course.year.slice(3)}
-                </Chip>
-              </div>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardBody className="overflow-visible pt-0 pl-6">
-          <div className="flex justify-between flex-row gap-3">
-            <div className="gap-4 basis-1/2">
-              {props.course.facultyMeet.meetingTimes.room ? (
-                <div className="bg-gray-300 dark:bg-background_layer shadow-md py-1 px-2 lg:py-2 lg:px-3 w-auto max-w-64 rounded-md">
-                  <div className="font-semibold text-sm lg:text-lg text-black dark:text-white">
-                    {props.course.facultyMeet.meetingTimes.buildingDescription}{" "}
-                    {props.course.facultyMeet.meetingTimes.room}
-                  </div>
-                  <div className="text-sm lg:text-base text-black dark:text-white">
-                    {props.course.facultyMeet.meetingTimes ? (
-                      <div className="mt-1">
-                        <div className="font-normal">
-                          {moment(
-                            props.course.facultyMeet.meetingTimes.beginTime.slice(
-                              0,
-                              2
-                            ) +
-                              ":" +
-                              props.course.facultyMeet.meetingTimes.beginTime.slice(
-                                2
-                              ),
-                            "HH:mm"
-                          ).format("hh:mm A")}
-                          -{" "}
-                          {moment(
-                            props.course.facultyMeet.meetingTimes.endTime.slice(
-                              0,
-                              2
-                            ) +
-                              ":" +
-                              props.course.facultyMeet.meetingTimes.endTime.slice(
-                                2
-                              ),
-                            "HH:mm"
-                          ).format("hh:mm A")}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
+    <Card
+      as="article"
+      isHoverable
+      isPressable
+      className="min-h-32 w-[98%] rounded-md bg-light_foreground drop-shadow-lg duration-500 ease-in-out hover:transition-all md:hover:translate-y-0.5 md:hover:drop-shadow-none"
+      shadow="sm"
+      onPress={() => onOpen(course)}
+    >
+      <div className={`absolute left-0 top-0 z-50 h-full w-2 ${color}`} />
+      <CardHeader className="pl-6">
+        <div className="flex w-full flex-row items-center justify-between">
+          <div className="flex flex-col">
+            <h1 className="text-left text-md font-bold lg:text-2xl">
+              {decodeHtml(course.courseTitle)}
+            </h1>
+            <h2 className="flex text-left text-sm lg:text-lg">
+              {course.subject} {course.courseNumber} | {course.creditHours}{" "}
+              credit(s)
+              {sectionAttributes.length > 0 ? (
+                <div className="hidden max-w-48 flex-row flex-wrap gap-1 sm:flex md:max-w-full">
+                  &nbsp;|&nbsp;
+                  {sectionAttributes.map(({ code }) => (
+                    <Chip key={code} size="sm" variant="bordered">
+                      {code}
+                    </Chip>
+                  ))}
                 </div>
+              ) : null}
+            </h2>
+          </div>
+          <div className="relative h-14 rounded-md lg:h-20">
+            <Chip size="md" variant="flat" className={`text-white ${color}`}>
+              {course.year[0] + course.year.slice(3)}
+            </Chip>
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardBody className="overflow-visible pl-6 pt-0">
+        <div className="flex flex-row justify-between gap-3">
+          <div className="basis-1/2 gap-4">
+            <div className="w-auto max-w-64 rounded-md bg-gray-300 px-2 py-1 text-black shadow-md dark:bg-background_layer dark:text-white lg:px-3 lg:py-2">
+              {meeting.room ? (
+                <>
+                  <div className="text-sm font-semibold lg:text-lg">
+                    {meeting.buildingDescription} {meeting.room}
+                  </div>
+                  {meeting.beginTime ? (
+                    <div className="mt-1 text-sm lg:text-base">
+                      {clockTime(meeting.beginTime)} -{" "}
+                      {clockTime(meeting.endTime)}
+                    </div>
+                  ) : null}
+                </>
               ) : (
-                <div className="bg-gray-300 dark:bg-background_layer shadow-md py-2 px-3 w-auto max-w-64 rounded-md">
-                  <p className="text-sm lg:text-base text-black dark:text-white">
-                    Contact your Professor for additional details.
+                <p className="text-sm lg:text-base">
+                  Contact your Professor for additional details.
+                </p>
+              )}
+            </div>
+            <div className="mt-4 flex flex-row gap-2">
+              {WEEKDAYS.filter((day) => meeting[day]).map((day) => (
+                <div
+                  key={day}
+                  className="flex h-6 w-6 items-center justify-center rounded-md lg:h-8 lg:w-8"
+                  style={{ backgroundColor: DAYS[day][1] }}
+                >
+                  <p className="text-sm font-bold text-white lg:text-base">
+                    {DAYS[day][0]}
                   </p>
                 </div>
-              )}
-              <div className="flex flex-row">
-                <div className="flex flex-row gap-2 mt-4">{coloredDays}</div>
-              </div>
-            </div>
-            <div className="flex flex-col justify-center">
-              <div className="flex flex-row gap-5 justify-end">
-                <div>
-                  <div className="text-right text-sm lg:text-lg">
-                    Instructor
-                  </div>
-                  <div className="text-right text-md lg:text-2xl font-bold">
-                    {props.course.instructor.displayName.replace("&#39;", "'")}
-                  </div>
-                </div>
-                {props.course.instructor.avgRating != null &&
-                props.course.instructor.avgRating > 4 ? (
-                  <div
-                    className={`flex 0 bg-green-500 w-16 h-16 items-center justify-center rounded-md`}
-                  >
-                    <div className="font-black text-white text-3xl">
-                      {props.course.instructor.avgRating.toFixed(1)}
-                    </div>
-                  </div>
-                ) : null}
-                {props.course.instructor.avgRating != null &&
-                props.course.instructor.avgRating <= 4 &&
-                props.course.instructor.avgRating >= 3 ? (
-                  <div
-                    className={`flex 0 bg-green-500 w-16 h-16 items-center justify-center rounded-md`}
-                  >
-                    <div className="font-black text-white  text-3xl">
-                      {props.course.instructor.avgRating.toFixed(1)}
-                    </div>
-                  </div>
-                ) : null}
-                {props.course.instructor.avgRating != null &&
-                props.course.instructor.avgRating < 3 &&
-                props.course.instructor.avgRating >= 2 ? (
-                  <div
-                    className={`flex 0 bg-orange-500 w-16 h-16 items-center justify-center rounded-md`}
-                  >
-                    <div className="font-black text-white  text-3xl">
-                      {props.course.instructor.avgRating.toFixed(1)}
-                    </div>
-                  </div>
-                ) : null}
-                {props.course.instructor.avgRating != null &&
-                props.course.instructor.avgRating < 2 ? (
-                  <div
-                    className={`flex 0 bg-red-500 w-16 h-16 items-center justify-center rounded-md`}
-                  >
-                    <div className="font-black text-white  text-3xl">
-                      {props.course.instructor.avgRating.toFixed(1)}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-              {props.course.seatsAvailable == 0 ? (
-                <div className="flex flex-row pt-2 gap-2 items-center justify-end">
-                  <div className="hidden lg:flex text-md text-slate text-right">
-                    No available seats left for this section
-                  </div>
-                  {/* Use shorter msg for mobile */}
-                  <div className="flex lg:hidden text-sm text-slate text-right">
-                    No seats
-                  </div>
-                  <Error color="error" />
-                </div>
-              ) : (
-                <div className="flex flex-row ml-auto pt-1 lg:pt-2 gap-2">
-                  <div className="text-sm lg:text-md lg:text-md text-slate text-right">
-                    Seats Available: {props.course.seatsAvailable}
-                  </div>
-                </div>
-              )}
+              ))}
             </div>
           </div>
-        </CardBody>
-        <CardFooter>
-          {props.added ? (
-            <div className="w-full h-5 text-green-600 dark:text-green-400 justify-end justify-items-end align-middles opacity-70">
-              <div className="">
-                Added to Plan
-                <CheckCircleOutlineIcon fontSize="small" />
+
+          <div className="flex flex-col justify-center">
+            <div className="flex flex-row justify-end gap-5">
+              <div className="text-right">
+                <div className="text-sm lg:text-lg">Instructor</div>
+                <div className="text-md font-bold lg:text-2xl">
+                  {decodeHtml(instructor.displayName)}
+                </div>
+              </div>
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-md ${ratingColor(instructor.avgRating)}`}
+              >
+                <div className="text-3xl font-black text-white">
+                  {instructor.avgRating?.toFixed(1) ?? "–"}
+                </div>
               </div>
             </div>
-          ) : (
-            <Button
-              onClick={(e) => {
-                e.stopPropagation();
-                props.loadCourseIds(props.course);
-              }}
-              className="hover:opacity-85 w-[45%] sm:w-[20%] rounded-md  p-1 ml-auto align-middles bg-slate-700 text-white"
-            >
-              <div className="text-center align-middle">
-                <AddCircleOutlineIcon fontSize="small" />
-                Add to Plan
+            {course.seatsAvailable === 0 ? (
+              <div className="flex flex-row items-center justify-end gap-2 pt-2 text-right">
+                <span className="hidden text-md lg:flex">
+                  No available seats left for this section
+                </span>
+                <span className="flex text-sm lg:hidden">No seats</span>
+                <ErrorIcon color="error" />
               </div>
-            </Button>
-          )}
-        </CardFooter>
-      </Card>
+            ) : (
+              <div className="ml-auto pt-1 text-right text-sm lg:pt-2 lg:text-md">
+                Seats Available: {course.seatsAvailable}
+              </div>
+            )}
+          </div>
+        </div>
+      </CardBody>
 
-      <CourseDetailsModal
-        course={props.course}
-        isOpen={isOpen}
-        onOpenChange={onOpenChange}
-      />
-    </div>
+      <CardFooter>
+        {added ? (
+          <div className="h-5 w-full text-green-600 opacity-70 dark:text-green-400">
+            Added to Plan
+            <CheckCircleOutlineIcon fontSize="small" />
+          </div>
+        ) : (
+          <Button
+            className="ml-auto w-[45%] rounded-md bg-slate-700 p-1 text-white hover:opacity-85 sm:w-[20%]"
+            startContent={<AddCircleOutlineIcon fontSize="small" />}
+            onPress={() => onAdd(course)}
+          >
+            Add to Plan
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
   );
 }
