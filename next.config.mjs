@@ -1,6 +1,8 @@
 // @ts-check
 import withSerwistInit from "@serwist/next";
 
+import pkg from "./package.json" with { type: "json" };
+
 const withSerwist = withSerwistInit({
   // Don't save visited routes for offline navigation.
   cacheOnNavigation: false,
@@ -30,6 +32,7 @@ const securityHeaders = [
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

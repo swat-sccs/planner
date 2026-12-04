@@ -11,7 +11,6 @@ import {
   ModalHeader,
   useDisclosure,
 } from "@heroui/react";
-import packageInfo from "../package.json";
 
 export default function FooterInfo() {
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -69,7 +68,7 @@ export default function FooterInfo() {
                   <br />
                   <span className="text-sm mt-3 ">
                     © 2024 Swarthmore College Computer Society | v
-                    {packageInfo.version}
+                    {process.env.NEXT_PUBLIC_APP_VERSION}
                   </span>
                 </div>
               </ModalBody>
