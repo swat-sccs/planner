@@ -1,20 +1,30 @@
-FROM node:lts-bullseye
-ARG DATABASE_URL
-ENV NODE_ENV=production
+FROM node:24-trixie-slim AS base
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 
-#RUN apt-get update && \
-#    apt-get install -y --no-install-recommends \
-#        vim \
-#        netcat-openbsd && \
-#    rm -rf /var/lib/apt/lists/*
+FROM base AS deps
+COPY package.json package-lock.json ./
+COPY vendor ./vendor
+COPY prisma ./prisma
+RUN npm ci
+# Standalone output omits the Prisma CLI that `migrate deploy` needs at runtime.
+RUN npm install --prefix /opt/prisma "prisma@$(node -p "require('./node_modules/prisma/package.json').version")"
 
-WORKDIR /usr/src/app
+FROM base AS build
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-EXPOSE 3000
+RUN npm run build
 
-RUN chmod +x /usr/src/app/docker-startup.sh && chown -R node /usr/src/app
+FROM base AS runner
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=deps /opt/prisma /opt/prisma
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+COPY prisma ./prisma
+COPY --chmod=755 docker-startup.sh ./
 USER node
-RUN npm install --production
-RUN npx prisma generate
-RUN DATABASE_URL=$DATABASE_URL npm run build
-CMD ["npm", "start"]
+EXPOSE 3000
+CMD ["./docker-startup.sh"]

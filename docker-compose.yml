@@ -48,7 +48,6 @@ services:
         - "traefik.http.middlewares.scheduleRedirect.headers.accesscontrolmaxage=100"
         - "traefik.http.middlewares.scheduleRedirect.headers.addvaryheader=true"
         - "traefik.http.routers.planner.middlewares=scheduleRedirect"
-    command: ["./docker-startup.sh"]
     networks:
       - traefik
       - internal
