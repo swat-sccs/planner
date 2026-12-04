@@ -1,305 +1,181 @@
 "use client";
-//Just for pathname highlighting though, could always go back if it becomes too slow
-import React, { useEffect } from "react";
-import { signIn, signOut, useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
+
 import {
-  Navbar as HeroUINavbar,
-  NavbarContent,
-  NavbarMenu,
-  NavbarMenuToggle,
-  NavbarBrand,
-  NavbarItem,
-  NavbarMenuItem,
-} from "@heroui/react";
-import {
+  Button,
   Dropdown,
-  DropdownTrigger,
-  DropdownMenu,
   DropdownItem,
+  DropdownMenu,
+  DropdownTrigger,
+  Navbar as HeroUINavbar,
+  Link,
+  NavbarBrand,
+  NavbarContent,
+  NavbarItem,
+  NavbarMenu,
+  NavbarMenuItem,
+  NavbarMenuToggle,
 } from "@heroui/react";
-import { Link } from "@heroui/react";
-import Search from "../components/Search";
-
-import { usePathname } from "next/navigation";
-import { useCookies } from "next-client-cookies";
-import InputIcon from "@mui/icons-material/Input";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import InputIcon from "@mui/icons-material/Input";
+import { signIn, signOut, useSession } from "next-auth/react";
+import { useCookies } from "next-client-cookies";
+import NextLink from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
 
-import { siteConfig } from "../config/site";
-import { ThemeSwitch } from "../components/theme-switch";
-import { Button } from "@heroui/react";
+import NotificationBell from "@/components/NotificationBell";
+import Search from "@/components/Search";
+import { ThemeSwitch } from "@/components/theme-switch";
+import { siteConfig } from "@/config/site";
 import Logo from "../public/logo.svg";
-import NotificationBell from "./NotificationBell";
 
-export const Navbar = (props: any) => {
-  const cookies = useCookies();
-  const router = useRouter();
-  const pathname = usePathname();
-  const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+function Account({ className }: { className: string }) {
+  const { data: session } = useSession();
 
-  const { data: session, status } = useSession();
-
-  useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      registerServiceWorker();
-    }
-  }, []);
-
-  async function registerServiceWorker() {
-    await navigator.serviceWorker.register("/sw.js", {
-      scope: "/",
-      updateViaCache: "all",
-    });
+  if (!session) {
+    return (
+      <Button
+        variant="bordered"
+        className={className}
+        onPress={() => signIn("keycloak", { callbackUrl: "/" })}
+      >
+        <InputIcon /> Log In
+      </Button>
+    );
   }
-  function run() {
-    console.log("HELLO");
-  }
-  useEffect(() => {
-    setIsMenuOpen(false); // Close the navigation panel
-  }, [pathname]);
 
   return (
-    <div className="bg-background_navbar h-auto">
+    <Dropdown
+      classNames={{
+        content: "border border-default-200 bg-light_foreground px-1 py-1",
+      }}
+    >
+      <DropdownTrigger>
+        <Button variant="bordered" className={className}>
+          <AccountCircleIcon />
+          {session.user.name || "Account"}
+        </Button>
+      </DropdownTrigger>
+      <DropdownMenu aria-label="Account">
+        {session.user.role === "admin" ? (
+          <DropdownItem key="admin" className="text-center" href="/admin">
+            Admin
+          </DropdownItem>
+        ) : null}
+        <DropdownItem key="myRatings" className="text-center" href="/myratings">
+          My Ratings
+        </DropdownItem>
+        <DropdownItem
+          key="signOut"
+          className="text-center"
+          onPress={() => signOut()}
+        >
+          Sign Out
+        </DropdownItem>
+      </DropdownMenu>
+    </Dropdown>
+  );
+}
+
+export const Navbar = () => {
+  const cookies = useCookies();
+  const pathname = usePathname();
+  // The path the menu was opened on, so navigating closes it.
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const isMenuOpen = menuPath === pathname;
+
+  // "/" redirects to the page in this cookie (see app/page.tsx). It's set on
+  // press start so it is already sent with the navigation request.
+  const remember = (href: string) => () => cookies.set("pagePref", href);
+
+  return (
+    <div className="h-auto bg-background_navbar">
       <HeroUINavbar
-        classNames={{
-          toggleIcon: ["text-primary"],
-        }}
+        classNames={{ toggleIcon: ["text-primary"] }}
         className="bg-inherit lg:py-1"
         maxWidth="full"
         position="sticky"
         isMenuOpen={isMenuOpen}
-        onMenuOpenChange={setIsMenuOpen}
+        onMenuOpenChange={(open) => setMenuPath(open ? pathname : null)}
       >
-        <NavbarContent className="lg:basis-full ">
-          <NavbarBrand as="div" className="gap-2 lg:max-w-fit lg:mr-5 max-w-10">
+        <NavbarContent className="lg:basis-full">
+          <NavbarBrand as="div" className="max-w-10 gap-2 lg:mr-5 lg:max-w-fit">
             <Link
-              className="flex justify-start items-center "
+              as={NextLink}
+              aria-label={siteConfig.name}
+              className="flex items-center justify-start"
               href="/"
-              onPress={() => {
-                cookies.set("pagePref", "/");
-                //console.log(pathname);
-              }}
+              onPressStart={remember("/")}
             >
-              <div>
-                <Logo className="h-9 lg:h-12" />
-              </div>
+              <Logo className="h-9 lg:h-12" />
             </Link>
           </NavbarBrand>
 
-          <NavbarContent className="gap-4 flex-row hidden lg:flex">
-            {siteConfig.navItems.map((item) => (
-              <NavbarItem isActive={pathname === item.href} key={item.href}>
+          <NavbarContent className="hidden flex-row gap-4 lg:flex">
+            {siteConfig.navItems.map(({ href, label }) => (
+              <NavbarItem key={href} isActive={pathname === href}>
                 <Link
-                  key={item.href}
-                  color={pathname === item.href ? "secondary" : "foreground"}
-                  className="text-lg dark cursor-pointer"
-                  onPress={() => {
-                    cookies.set("pagePref", item.href);
-                    if (pathname != item.href) {
-                      router.push(item.href);
-                    }
-                  }}
-                  //href={item.href}
+                  as={NextLink}
+                  className="dark text-lg"
+                  color={pathname === href ? "secondary" : "foreground"}
+                  href={href}
+                  onPressStart={remember(href)}
                 >
-                  {item.label}
+                  {label}
                 </Link>
               </NavbarItem>
             ))}
-            {/*
-            {session?.user.role == "admin" ? (
-              <NavbarMenuItem isActive={pathname === "/admin"} key={"/admin"}>
-                <Link
-                  key={"/admin"}
-                  color={pathname === "/admin" ? "secondary" : "foreground"}
-                  className="text-lg dark"
-                  onPress={() => {
-                    cookies.set("pagePref", "/admin");
-                  }}
-                  href={"/admin"}
-                >
-                  Admin
-                </Link>
-              </NavbarMenuItem>
-            ) : null}
-             */}
           </NavbarContent>
         </NavbarContent>
+
         {pathname === "/" || pathname === "/profs" ? (
-          <NavbarContent className="lg:basis-full lg:flex hidden lg:w-full">
+          <NavbarContent className="hidden lg:flex lg:w-full lg:basis-full">
             <Search />
           </NavbarContent>
         ) : null}
 
         <NavbarContent
-          className="hidden lg:flex basis-1/5 lg:basis-full"
+          className="hidden basis-1/5 lg:flex lg:basis-full"
           justify="end"
         >
           <NavbarItem>
-            {status === "authenticated" ? (
-              <Dropdown
-                classNames={{
-                  content:
-                    "py-1 px-1 border border-default-200 bg-light_foreground",
-                }}
-              >
-                <DropdownTrigger>
-                  <Button
-                    variant="bordered"
-                    className="text-primary border-primary"
-                    size={"md"}
-                  >
-                    <AccountCircleIcon className="text-primary " />
-                    <div className="font-medium ">
-                      {session.user?.name || "Account"}
-                    </div>
-                  </Button>
-                </DropdownTrigger>
-                <DropdownMenu aria-label="Sign out button">
-                  {/* Causes an awful error if rendered conditionally */}
-                  {/* I dont see an error anymore so trying again*/}
-
-                  {session.user?.role == "admin" ? (
-                    <DropdownItem
-                      className="text-center "
-                      key="admin"
-                      href="/admin"
-                    >
-                      Admin
-                    </DropdownItem>
-                  ) : null}
-
-                  <DropdownItem
-                    className="text-center "
-                    key="myRatings"
-                    onPress={() => router.push("/myratings")}
-                  >
-                    My Ratings
-                  </DropdownItem>
-                  <DropdownItem
-                    className="text-center "
-                    key="signOut"
-                    onPress={() => signOut()}
-                  >
-                    Sign Out
-                  </DropdownItem>
-                </DropdownMenu>
-              </Dropdown>
-            ) : (
-              <Button
-                variant="bordered"
-                onPress={() => signIn("keycloak", { callbackUrl: "/" })}
-                className="border-primary text-primary"
-              >
-                <InputIcon /> Log In
-              </Button>
-            )}
+            <Account className="border-primary font-medium text-primary" />
           </NavbarItem>
           <NavbarItem>
             <NotificationBell />
           </NavbarItem>
-          <NavbarItem className="hidden lg:flex gap-2">
+          <NavbarItem className="hidden gap-2 lg:flex">
             <ThemeSwitch />
           </NavbarItem>
         </NavbarContent>
 
-        {/* Mobile?*/}
-
         <NavbarContent className="flex lg:hidden" justify="end">
           <NotificationBell />
           <ThemeSwitch />
-
           <NavbarMenuToggle
             aria-label={isMenuOpen ? "Close menu" : "Open menu"}
           />
         </NavbarContent>
+
         <NavbarMenu className="lg:flex">
-          <div className="mx-4 mt-5 flex flex-col  text-center text-6xl">
-            {siteConfig.navItems.map((item, index) => (
-              <NavbarMenuItem key={`${item}-${index}`}>
+          <div className="mx-4 mt-5 flex flex-col text-center text-6xl">
+            {siteConfig.navItems.map(({ href, label }) => (
+              <NavbarMenuItem key={href}>
                 <Link
-                  key={item.href}
-                  color={pathname === item.href ? "secondary" : "foreground"}
-                  className="text-lg w-full"
-                  onPress={() => {
-                    cookies.set("pagePref", item.href);
-                  }}
-                  href={item.href}
+                  as={NextLink}
+                  className="w-full text-lg"
+                  color={pathname === href ? "secondary" : "foreground"}
+                  href={href}
                   size="lg"
+                  onPressStart={remember(href)}
                 >
-                  <div className="text-4xl">{item.label}</div>
+                  <div className="text-4xl">{label}</div>
                 </Link>
               </NavbarMenuItem>
             ))}
-
-            {/*
-            {session?.user.role == "admin" ? (
-              <NavbarMenuItem isActive={pathname === "/admin"} key={"/admin"}>
-                <Link
-                  key={"/admin"}
-                  color={pathname === "/admin" ? "secondary" : "foreground"}
-                  className="text-lg dark w-full"
-                  onPress={() => {
-                    cookies.set("pagePref", "/admin");
-                  }}
-                  href={"/admin"}
-                  size="lg"
-                >
-                  <div className="text-4xl">Admin</div>
-                </Link>
-              </NavbarMenuItem>
-            ) : null}
-             */}
           </div>
           <NavbarItem className="justify-center text-center">
-            {status === "authenticated" ? (
-              <Dropdown>
-                <DropdownTrigger>
-                  <Button
-                    variant="bordered"
-                    className="text-black border-black dark:text-primary dark:border-primary"
-                  >
-                    <AccountCircleIcon />
-                    {session.user?.name || "Account"}
-                  </Button>
-                </DropdownTrigger>
-                <DropdownMenu aria-label="Signout dropdown">
-                  {/* Causes an awful error if rendered conditionally */}
-                  {session.user?.role == "admin" ? (
-                    <DropdownItem
-                      className="text-center "
-                      key="admin"
-                      href="/admin"
-                    >
-                      Admin
-                    </DropdownItem>
-                  ) : null}
-                  <DropdownItem
-                    className="text-center "
-                    key="myRatings"
-                    onPress={() => router.push("/myratings")}
-                  >
-                    My Ratings
-                  </DropdownItem>
-                  <DropdownItem
-                    key="signOut"
-                    onPress={() => signOut()}
-                    className="text-center"
-                  >
-                    Sign Out
-                  </DropdownItem>
-                </DropdownMenu>
-              </Dropdown>
-            ) : (
-              <Button
-                type="button"
-                variant="bordered"
-                className="text-black border-black dark:text-primary dark:border-primary"
-                onPress={() => signIn("keycloak", { callbackUrl: "/" })}
-              >
-                <InputIcon /> Log In
-              </Button>
-            )}
+            <Account className="border-black text-black dark:border-primary dark:text-primary" />
           </NavbarItem>
         </NavbarMenu>
       </HeroUINavbar>
