@@ -1,5 +1,6 @@
 import "../styles/globals.css";
 import { Metadata, Viewport } from "next";
+import { after } from "next/server";
 import clsx from "clsx";
 import { CookiesProvider } from "next-client-cookies/server";
 
@@ -37,7 +38,7 @@ export default async function RootLayout({
 }) {
   const session = await auth();
 
-  if (session?.user.id) await recordDailyActivity(session.user);
+  if (session?.user.id) after(() => recordDailyActivity(session.user));
 
   return (
     <CookiesProvider>
