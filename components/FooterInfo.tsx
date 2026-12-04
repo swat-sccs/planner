@@ -15,70 +15,54 @@ import {
 export default function FooterInfo() {
   const { isOpen, onOpen, onClose } = useDisclosure();
 
-  const handleOpen = () => {
-    onOpen();
-  };
   return (
     <>
-      <div
-        role="presentation"
-        className="flex flex-wrap gap-3 fixed bottom-10 left-10 opacity-50 hover:opacity-80 invisible sm:visible"
-        onClick={() => handleOpen()}
+      <button
+        aria-label="Usage and data policy"
+        className="fixed bottom-10 left-10 opacity-50 hover:opacity-80 invisible sm:visible"
+        type="button"
+        onClick={onOpen}
       >
         <InfoIcon />
-      </div>
-      <Modal backdrop={"blur"} isOpen={isOpen} onClose={onClose}>
+      </button>
+      <Modal backdrop="blur" isOpen={isOpen} onClose={onClose}>
         <ModalContent>
-          {(onClose) => (
-            <>
-              <ModalHeader className="flex flex-col gap-1">
+          <ModalHeader>Usage & Data Policy</ModalHeader>
+          <ModalBody className="gap-6 text-center">
+            <p>
+              The Course Planner is a student-run service, and displays classes
+              from the Tri-College course database. We recommend confirming your
+              schedule with the official course listings just in case. If there
+              are any issues,{" "}
+              <Link
+                isExternal
+                className="text-[#f46523]"
+                href="mailto:staff@sccs.swarthmore.edu"
+                title="SCCS Staff Email"
+              >
+                email us.
+              </Link>
+            </p>
+            <p>
+              <Link
+                isExternal
+                className="underline"
+                href="https://www.sccs.swarthmore.edu/docs/policy"
+                title="SCCS Usage & Data Policy"
+              >
                 Usage & Data Policy
-              </ModalHeader>
-              <ModalBody>
-                <div className="columns-1 container max-w-4xl text-center">
-                  <span className="">
-                    The Course Planner is a student-run service, and displays
-                    classes from the Tri-College course database. We recommend
-                    confirming your schedule with the official course listings
-                    just in case. If there are any issues,
-                  </span>
-                  <span>
-                    {" "}
-                    <Link
-                      isExternal
-                      className="text-[#f46523]"
-                      href="mailto:staff@sccs.swarthmore.edu"
-                      title="SCCS Staff Email"
-                    >
-                      email us.
-                    </Link>
-                  </span>
-                  <br />
-                  <br />
-
-                  <div className="space-x-5">
-                    <Link
-                      isExternal
-                      href="https://www.sccs.swarthmore.edu/docs/policy"
-                      title="SCCS Usage & Data Policy"
-                    >
-                      <span className=" underline  ">Usage & Data Policy</span>
-                    </Link>
-                  </div>
-                  <br />
-                  <span className="text-sm mt-3 ">
-                    © 2024 Swarthmore College Computer Society | v
-                    {process.env.NEXT_PUBLIC_APP_VERSION}
-                  </span>
-                </div>
-              </ModalBody>
-              <ModalFooter>
-                <Button color="danger" variant="light" onPress={onClose}>
-                  Close
-                </Button>
-              </ModalFooter>
-            </>
-          )}
+              </Link>
+            </p>
+            <p className="text-sm">
+              © {new Date().getFullYear()} Swarthmore College Computer Society |
+              v{process.env.NEXT_PUBLIC_APP_VERSION}
+            </p>
+          </ModalBody>
+          <ModalFooter>
+            <Button color="danger" variant="light" onPress={onClose}>
+              Close
+            </Button>
+          </ModalFooter>
         </ModalContent>
       </Modal>
     </>
