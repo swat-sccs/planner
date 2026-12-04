@@ -1,0 +1,24 @@
+import "server-only";
+import type { Session } from "next-auth";
+
+import prisma from "@/lib/prisma";
+
+/** The database row for a signed-in Keycloak user, created on first sight. */
+export async function findOrCreateUser({ id, email, name }: Session["user"]) {
+  return (
+    (await prisma.user.findUnique({ where: { uuid: id } })) ??
+    prisma.user.upsert({
+      where: { uuid: id },
+      update: {},
+      create: { uuid: id, email: email ?? id, name },
+    })
+  );
+}
+
+/** Records at most one visit per user per UTC day. */
+export async function recordDailyActivity(user: Session["user"]) {
+  const { id: userId } = await findOrCreateUser(user);
+  const date = new Date(new Date().toISOString().slice(0, 10));
+
+  await prisma.userActivity.createMany({ data: { userId, date }, skipDuplicates: true });
+}

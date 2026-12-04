@@ -25,7 +25,6 @@ import { usePathname } from "next/navigation";
 import { useCookies } from "next-client-cookies";
 import InputIcon from "@mui/icons-material/Input";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
-import axios from "axios";
 
 import { siteConfig } from "../config/site";
 import { ThemeSwitch } from "../components/theme-switch";
@@ -59,19 +58,6 @@ export const Navbar = (props: any) => {
   useEffect(() => {
     setIsMenuOpen(false); // Close the navigation panel
   }, [pathname]);
-
-  if (status === "authenticated") {
-    axios
-      .post("/api/user", {
-        session: session,
-      })
-      .then((response) => {
-        //console.log(response);
-      })
-      .catch((error) => {
-        console.log(error);
-      });
-  }
 
   return (
     <div className="bg-background_navbar h-auto">

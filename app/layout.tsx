@@ -12,7 +12,7 @@ import SwatGptPromo from "../components/SwatGptPromo";
 
 import { Providers } from "./providers";
 import { auth } from "@/lib/auth";
-import { recordDailyActivity } from "@/lib/activity";
+import { recordDailyActivity } from "@/lib/user";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -37,9 +37,7 @@ export default async function RootLayout({
 }) {
   const session = await auth();
 
-  if (session?.user?.id) {
-    await recordDailyActivity(session.user.id);
-  }
+  if (session?.user.id) await recordDailyActivity(session.user);
 
   return (
     <CookiesProvider>
