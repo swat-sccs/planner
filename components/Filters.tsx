@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import {
   Checkbox,
   CheckboxGroup,
@@ -10,95 +9,73 @@ import {
   SelectItem,
 } from "@heroui/react";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCookies } from "next-client-cookies";
-import moment from "moment";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { startTransition, useOptimistic } from "react";
 
-const days = [
-  { key: "sunday", label: "Sunday" },
-  { key: "monday", label: "Monday" },
-  { key: "tuesday", label: "Tuesday" },
-  { key: "wednesday", label: "Wednesday" },
-  { key: "thursday", label: "Thursday" },
-  { key: "friday", label: "Friday" },
-  { key: "saturday", label: "Saturday" },
-];
+import { termLabel, toList } from "@/lib/format";
+import { WEEKDAYS, clockTime } from "@/lib/schedule";
+
+const DAYS = WEEKDAYS.map((day) => ({
+  key: day,
+  label: day[0].toUpperCase() + day.slice(1),
+}));
 
 const selectClassNames = {
   trigger:
     "border border-default-200 bg-default-50 shadow-none hover:bg-default-100",
 };
 
-export default function Filters(props: any) {
-  const cookies = useCookies();
+export const clearFilters = (params: URLSearchParams) =>
+  ["dotw", "stime", "dist"].forEach((key) => params.delete(key));
+
+/** The page's search params, updated optimistically so controls respond before the server re-renders. */
+export function useFilterParams() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const { replace } = useRouter();
-  const [selectedTerm, setSelectedTerm] = useState<string[]>([]);
-  const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [selectedStartTimes, setSelectedStartTimes] = useState<string[]>([]);
-  const [selectedDistributions, setSelectedDistributions] = useState<string[]>(
-    []
-  );
+  const router = useRouter();
+  const [params, setParams] = useOptimistic<URLSearchParams>(searchParams);
 
-  const termOptions = useMemo(
-    () =>
-      [...(props.terms || [])]
-        .sort((a: string, b: string) => {
-          const yearDifference = Number(b.slice(1)) - Number(a.slice(1));
-          return yearDifference || a.charAt(0).localeCompare(b.charAt(0));
-        })
-        .map((term: string) => ({
-          key: term,
-          label: term.replace(/^F/i, "Fall ").replace(/^S/i, "Spring "),
-        })),
-    [props.terms]
-  );
-
-  useEffect(() => {
-    setSelectedDays(searchParams.get("dotw")?.split(",").filter(Boolean) || []);
-    setSelectedStartTimes(
-      searchParams.get("stime")?.split(",").filter(Boolean) || []
-    );
-    setSelectedDistributions(
-      searchParams.get("dist")?.split(",").filter(Boolean) || []
-    );
-
-    const urlTerm = searchParams.get("term");
-    const savedTerm = cookies.get("termCookie");
-    const nextTerm = urlTerm || savedTerm || termOptions[0]?.key;
-    setSelectedTerm(nextTerm ? [nextTerm] : []);
-
-    if (!urlTerm && nextTerm) {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("term", nextTerm);
-      cookies.set("termCookie", nextTerm);
-      replace(`${pathname}?${params.toString()}`);
-    }
-  }, [searchParams, termOptions, cookies, pathname, replace]);
-
-  function updateParam(key: string, values: string[]) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (values.length > 0) params.set(key, values.join(","));
-    else params.delete(key);
-    replace(`${pathname}?${params.toString()}`);
+  function update(change: (params: URLSearchParams) => void) {
+    const next = new URLSearchParams(params);
+    change(next);
+    startTransition(() => {
+      setParams(next);
+      router.replace(`${pathname}?${next}`);
+    });
   }
 
-  function handleTermChange(event: React.ChangeEvent<HTMLSelectElement>) {
-    const nextTerm = event.target.value;
-    setSelectedTerm(nextTerm ? [nextTerm] : []);
-    const params = new URLSearchParams(searchParams.toString());
-    if (nextTerm) {
-      params.set("term", nextTerm);
-      cookies.set("termCookie", nextTerm);
-    }
-    replace(`${pathname}?${params.toString()}`);
-  }
+  return { params, update };
+}
 
-  const activeCount =
-    selectedDays.length +
-    selectedStartTimes.length +
-    selectedDistributions.length;
+export default function Filters({
+  terms,
+  startTimes,
+  distributions,
+}: {
+  terms: string[];
+  startTimes: string[];
+  distributions: string[];
+}) {
+  const cookies = useCookies();
+  const { params, update } = useFilterParams();
+  const days = toList(params.get("dotw"));
+  const times = toList(params.get("stime"));
+  const dists = toList(params.get("dist"));
+  // Mirrors the server's fallback in parseFilters.
+  const term = params.get("term") || cookies.get("termCookie") || terms[0];
+  const activeCount = days.length + times.length + dists.length;
+
+  const setList = (key: string) => (values: string[]) =>
+    update((next) =>
+      values.length ? next.set(key, values.join(",")) : next.delete(key)
+    );
+
+  function setTerm(value: string) {
+    if (!value) return;
+    cookies.set("termCookie", value);
+    update((next) => next.set("term", value));
+  }
 
   return (
     <div className="w-full">
@@ -117,13 +94,13 @@ export default function Filters(props: any) {
           classNames={selectClassNames}
           disallowEmptySelection
           label="Semester"
-          selectedKeys={selectedTerm}
+          selectedKeys={term ? [term] : []}
           selectionMode="single"
           size="sm"
-          onChange={handleTermChange}
+          onChange={(event) => setTerm(event.target.value)}
         >
-          {termOptions.map((term) => (
-            <SelectItem key={term.key}>{term.label}</SelectItem>
+          {terms.map((key) => (
+            <SelectItem key={key}>{termLabel(key)}</SelectItem>
           ))}
         </Select>
 
@@ -133,17 +110,15 @@ export default function Filters(props: any) {
           classNames={selectClassNames}
           label="Days of the week"
           placeholder="Any day"
-          selectedKeys={selectedDays}
+          selectedKeys={days}
           selectionMode="multiple"
           size="sm"
-          onSelectionChange={(keys) => {
-            const values = Array.from(keys).map(String);
-            setSelectedDays(values);
-            updateParam("dotw", values);
-          }}
+          onSelectionChange={(keys) =>
+            setList("dotw")(Array.from(keys, String))
+          }
         >
-          {days.map((day) => (
-            <SelectItem key={day.key}>{day.label}</SelectItem>
+          {DAYS.map(({ key, label }) => (
+            <SelectItem key={key}>{label}</SelectItem>
           ))}
         </Select>
 
@@ -153,18 +128,15 @@ export default function Filters(props: any) {
               Distribution
             </h3>
             <span className="text-xs text-default-400">
-              {selectedDistributions.length || "Any"}
+              {dists.length || "Any"}
             </span>
           </div>
           <CheckboxGroup
             className="max-h-36 overflow-y-scroll pr-1 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent"
-            value={selectedDistributions}
-            onValueChange={(values) => {
-              setSelectedDistributions(values);
-              updateParam("dist", values);
-            }}
+            value={dists}
+            onValueChange={setList("dist")}
           >
-            {(props.distributions || []).map((distribution: string) => (
+            {distributions.map((distribution) => (
               <Checkbox color="primary" key={distribution} value={distribution}>
                 <span className="text-sm">{distribution}</span>
               </Checkbox>
@@ -180,22 +152,17 @@ export default function Filters(props: any) {
               Start time
             </h3>
             <span className="text-xs text-default-400">
-              {selectedStartTimes.length || "Any"}
+              {times.length || "Any"}
             </span>
           </div>
           <CheckboxGroup
             className="max-h-[12vh] overflow-y-scroll pr-1 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent lg:max-h-72"
-            value={selectedStartTimes}
-            onValueChange={(values) => {
-              setSelectedStartTimes(values);
-              updateParam("stime", values);
-            }}
+            value={times}
+            onValueChange={setList("stime")}
           >
-            {props.times.startTimes.map((startTime: string) => (
-              <Checkbox color="secondary" key={startTime} value={startTime}>
-                <span className="text-sm">
-                  {moment(startTime, "HHmm").format("h:mm A")}
-                </span>
+            {startTimes.map((time) => (
+              <Checkbox color="secondary" key={time} value={time}>
+                <span className="text-sm">{clockTime(time)}</span>
               </Checkbox>
             ))}
           </CheckboxGroup>

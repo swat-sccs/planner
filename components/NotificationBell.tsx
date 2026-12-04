@@ -11,50 +11,40 @@ import {
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import NotificationsNoneRoundedIcon from "@mui/icons-material/NotificationsNoneRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import {
   getPlannerNotifications,
   markPlannerNotificationsRead,
   NOTIFICATIONS_CHANGED_EVENT,
-  PlannerNotification,
+  type PlannerNotification,
 } from "@/lib/plannerNotifications";
 
+function subscribe(onChange: () => void) {
+  window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+// Serialized so the snapshot compares by value between reads of localStorage.
+const snapshot = () => JSON.stringify(getPlannerNotifications());
+
 export default function NotificationBell() {
-  const [notifications, setNotifications] = useState<PlannerNotification[]>([]);
-
-  const refreshNotifications = useCallback(() => {
-    setNotifications(getPlannerNotifications());
-  }, []);
-
-  useEffect(() => {
-    refreshNotifications();
-    window.addEventListener(
-      NOTIFICATIONS_CHANGED_EVENT,
-      refreshNotifications
-    );
-    window.addEventListener("storage", refreshNotifications);
-
-    return () => {
-      window.removeEventListener(
-        NOTIFICATIONS_CHANGED_EVENT,
-        refreshNotifications
-      );
-      window.removeEventListener("storage", refreshNotifications);
-    };
-  }, [refreshNotifications]);
-
+  const json = useSyncExternalStore(subscribe, snapshot, () => "[]");
+  const notifications = useMemo<PlannerNotification[]>(
+    () => JSON.parse(json),
+    [json]
+  );
   const unreadCount = notifications.filter(({ read }) => !read).length;
 
-  function handleOpenChange(isOpen: boolean) {
-    if (isOpen) {
-      markPlannerNotificationsRead();
-      refreshNotifications();
-    }
-  }
-
   return (
-    <Dropdown placement="bottom-end" onOpenChange={handleOpenChange}>
+    <Dropdown
+      placement="bottom-end"
+      onOpenChange={(isOpen) => isOpen && markPlannerNotificationsRead()}
+    >
       <DropdownTrigger>
         <Button
           isIconOnly

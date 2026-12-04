@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "es5",
+    "target": "ES2022",
     "lib": [
       "dom",
       "dom.iterable",
@@ -30,6 +30,9 @@
       ],
       "@/lib/*": [
         "lib/*"
+      ],
+      "@/config/*": [
+        "config/*"
       ],
       "@/*": [
         "./app/*"

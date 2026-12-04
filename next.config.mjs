@@ -4,7 +4,6 @@ import withSerwistInit from "@serwist/next";
 import pkg from "./package.json" with { type: "json" };
 
 const withSerwist = withSerwistInit({
-  // Don't save visited routes for offline navigation.
   cacheOnNavigation: false,
   swSrc: "app/sw.ts",
   swDest: "public/sw.js",
@@ -38,50 +37,23 @@ const nextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   webpack(config) {
-    // Grab the existing rule that handles SVG imports
     const fileLoaderRule = config.module.rules.find((rule) =>
       rule.test?.test?.(".svg")
     );
 
     config.module.rules.push(
-      // Reapply the existing rule, but only for svg imports ending in ?url
-      {
-        ...fileLoaderRule,
-        test: /\.svg$/i,
-        resourceQuery: /url/, // *.svg?url
-      },
-      // Convert all other *.svg imports to React components
+      // `*.svg?url` keeps Next's file loader; every other SVG becomes a component.
+      { ...fileLoaderRule, test: /\.svg$/i, resourceQuery: /url/ },
       {
         test: /\.svg$/i,
         issuer: fileLoaderRule.issuer,
-        resourceQuery: { not: [...fileLoaderRule.resourceQuery.not, /url/] }, // exclude if *.svg?url
+        resourceQuery: { not: [...fileLoaderRule.resourceQuery.not, /url/] },
         use: ["@svgr/webpack"],
       }
     );
-
-    // Modify the file loader rule to ignore *.svg, since we have it handled now.
     fileLoaderRule.exclude = /\.svg$/i;
 
     return config;
-  },
-
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "www.swarthmore.edu",
-        port: "",
-        pathname: "/**",
-        search: "",
-      },
-      {
-        protocol: "https",
-        hostname: "cdn.vectorstock.com",
-        port: "",
-        pathname: "/**",
-        search: "",
-      },
-    ],
   },
 };
 
