@@ -15,6 +15,7 @@ import { auth } from "@/lib/auth";
 import { recordDailyActivity } from "@/lib/activity";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteConfig.url),
   title: {
     default: siteConfig.name,
     template: `%s - ${siteConfig.name}`,

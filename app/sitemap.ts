@@ -1,24 +1,13 @@
 import type { MetadataRoute } from "next";
 
+import { siteConfig } from "../config/site";
+
+const routes = ["", "/calendar", "/profs", "/stats"];
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    {
-      url: "https://schedulerv2.sccs.swarthmore.edu",
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 1,
-    },
-    {
-      url: "https://schedulerv2.sccs.swarthmore.edu/calendar",
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 0.8,
-    },
-    {
-      url: "https://schedulerv2.sccs.swarthmore.edu/rating",
-      lastModified: new Date(),
-      changeFrequency: "monthly",
-      priority: 0.5,
-    },
-  ];
+  return routes.map((route) => ({
+    url: `${siteConfig.url}${route}`,
+    changeFrequency: "monthly",
+    priority: route ? 0.8 : 1,
+  }));
 }

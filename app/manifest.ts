@@ -1,4 +1,4 @@
-import { MetadataRoute } from "next";
+import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -15,7 +15,7 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "any",
     display_override: [
       "window-controls-overlay",
-      /* @ts-ignore tabbed is new https://developer.mozilla.org/en-US/docs/Web/Manifest/display_override */
+      // @ts-expect-error "tabbed" is missing from Next's manifest types
       "tabbed",
       "standalone",
       "minimal-ui",
@@ -48,7 +48,7 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         src: "logo.svg",
         sizes: "any",
-        type: "image/svg",
+        type: "image/svg+xml",
         purpose: "any",
       },
       {
