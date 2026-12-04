@@ -16,7 +16,7 @@ declare module "next-auth/providers/keycloak" {
   }
 }
 function parseJwt(token: string) {
-  return JSON.parse(Buffer.from(token.split(".")[1], "base64").toString());
+  return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString() || "{}");
 }
 // You'll need to import and pass this
 // to `NextAuth` in `app/api/auth/[...nextauth]/route.ts`
@@ -30,15 +30,9 @@ export const config = {
           tokens.access_token || ""
         );
 
-        let theRole;
-
-        if ("planner" in tokenData.resource_access) {
-          theRole = tokenData.resource_access.planner.roles.find(
-            (role: string) => role === "admin" || "user"
-          );
-        } else {
-          theRole = "user";
-        }
+        // Admins get the "admin" role on the "planner" client in Keycloak.
+        const roles: string[] = tokenData.resource_access?.planner?.roles ?? [];
+        const theRole = roles.includes("admin") ? "admin" : "user";
 
         return {
           id: profile.sub,
