@@ -3,17 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { refreshAvgRating } from "@/lib/ratingStats";
-
-async function requireAdmin() {
-  const session = await auth();
-
-  if (session?.user?.role !== "admin") {
-    throw new Error("Unauthorized");
-  }
-}
+import { requireAdmin } from "@/lib/user";
 
 export async function getAdminDashboardData() {
   await requireAdmin();
@@ -57,14 +49,7 @@ export async function getAdminDashboardData() {
       _count: { year: true },
     }),
     prisma.rating.findMany({
-      include: {
-        User: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
+      include: { User: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.userActivity.findMany({
@@ -119,7 +104,6 @@ export async function deleteAdminRating(ratingId: number) {
   });
 
   await refreshAvgRating(profUid);
-
   revalidatePath("/admin");
   return { ok: true as const };
 }

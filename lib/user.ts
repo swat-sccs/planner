@@ -28,6 +28,10 @@ export async function requireUser() {
   return user;
 }
 
+export async function requireAdmin() {
+  if ((await auth())?.user.role !== "admin") throw new Error("Unauthorized");
+}
+
 /** Records at most one visit per user per UTC day. */
 export async function recordDailyActivity(user: Session["user"]) {
   const { id: userId } = await findOrCreateUser(user);
