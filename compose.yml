@@ -1,14 +1,9 @@
 services:
   planner:
-    build:
-      context: .
-      dockerfile: ./Dockerfile
+    build: .
     restart: unless-stopped
     env_file:
       - .env
-    environment:
-      NODE_ENV: production
-      DOMAIN: https://plan.sccs.swarthmore.edu
     depends_on:
       planner-db:
         condition: service_healthy
@@ -48,11 +43,10 @@ services:
       retries: 5
       start_period: 20s
 
-
   planner-cron:
     build:
       context: .
-      dockerfile: ./Dockerfile.cron
+      dockerfile: Dockerfile.cron
     restart: unless-stopped
     env_file:
       - .env
@@ -72,9 +66,3 @@ volumes:
       type: nfs
       o: "nfsvers=4,addr=130.58.218.26,rw,nolock,soft"
       device: ":/volumes/planner-dbdata"
-  planner-pgadmindata:
-    name: planner-pgadmindata
-    driver_opts:
-      type: nfs
-      o: "nfsvers=4,addr=130.58.218.26,rw,nolock,soft"
-      device: ":/volumes/planner-pgadmindata"
