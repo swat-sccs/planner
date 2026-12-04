@@ -10,7 +10,8 @@ services:
       NODE_ENV: production
       DOMAIN: https://plan.sccs.swarthmore.edu
     depends_on:
-      - planner-db
+      planner-db:
+        condition: service_healthy
     networks:
       - internal
     healthcheck:
