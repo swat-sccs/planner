@@ -1,6 +1,7 @@
 import { heroui } from "@heroui/react";
 
-const themes = {
+export default heroui({
+  themes: {
     light: {
       colors: {
         background: "#E5E7EB",
@@ -8,10 +9,7 @@ const themes = {
         background_layer: "#31425E",
         foreground: "#000000",
         light_foreground: "#F1F1F1",
-        primary: {
-          DEFAULT: "#9FADBC",
-          foreground: "#31425E",
-        },
+        primary: { DEFAULT: "#9FADBC", foreground: "#31425E" },
         secondary: "#F46523",
         focus: "#F46523",
       },
@@ -23,14 +21,10 @@ const themes = {
         background_layer: "#2C2C33",
         foreground: "#D9D9D9",
         light_foreground: "#181C25",
-        primary: {
-          DEFAULT: "#9FADBC",
-          foreground: "#1D2125",
-        },
+        primary: { DEFAULT: "#9FADBC", foreground: "#1D2125" },
         secondary: "#F46523",
         focus: "#F46523",
       },
     },
-  };
-
-export default heroui({ themes: themes as never });
+  },
+});
