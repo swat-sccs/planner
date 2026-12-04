@@ -1,8 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { refreshAvgRating } from "@/lib/ratingStats";
 
 async function requireAdmin() {
   const session = await auth();
@@ -110,9 +113,12 @@ export async function getAdminDashboardData() {
 export async function deleteAdminRating(ratingId: number) {
   await requireAdmin();
 
-  await prisma.rating.delete({
-    where: { id: ratingId },
+  const { profUid } = await prisma.rating.delete({
+    where: { id: z.number().int().parse(ratingId) },
+    select: { profUid: true },
   });
+
+  await refreshAvgRating(profUid);
 
   revalidatePath("/admin");
   return { ok: true as const };
