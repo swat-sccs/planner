@@ -1,5 +1,6 @@
 import "../styles/globals.css";
 import { Metadata, Viewport } from "next";
+import { after } from "next/server";
 import clsx from "clsx";
 import { CookiesProvider } from "next-client-cookies/server";
 
@@ -12,7 +13,7 @@ import SwatGptPromo from "../components/SwatGptPromo";
 
 import { Providers } from "./providers";
 import { auth } from "@/lib/auth";
-import { recordDailyActivity } from "@/lib/activity";
+import { recordDailyActivity } from "@/lib/user";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -37,13 +38,11 @@ export default async function RootLayout({
 }) {
   const session = await auth();
 
-  if (session?.user?.id) {
-    await recordDailyActivity(session.user.id);
-  }
+  if (session?.user.id) after(() => recordDailyActivity(session.user));
 
   return (
     <CookiesProvider>
-      <NextAuthProvider>
+      <NextAuthProvider session={session}>
         <html suppressHydrationWarning lang="en">
           <head>
             <script

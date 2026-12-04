@@ -1,10 +1,9 @@
-"use client"; // SessionProvider needs to wrap around a client component to be used in layout.tsx, cannot be used directly in layout.tsx
+"use client";
+
+import type { Session } from "next-auth";
 import { SessionProvider } from "next-auth/react";
 
-type Props = {
-  children?: React.ReactNode;
-};
-
-export const NextAuthProvider = ({ children }: Props) => {
-  return <SessionProvider>{children}</SessionProvider>;
-};
+/** Seeded with the server session so the client never fetches it on load. */
+export const NextAuthProvider = ({ children, session }: { children: React.ReactNode; session: Session | null }) => (
+  <SessionProvider session={session}>{children}</SessionProvider>
+);
