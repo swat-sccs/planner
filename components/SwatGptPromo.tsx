@@ -4,7 +4,7 @@ import { Button, Card, CardBody, Link } from "@heroui/react";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { COURSE_ADDED_EVENT } from "@/lib/courseAddedEvent";
 import { saveSwatGptNotification } from "@/lib/plannerNotifications";
@@ -12,30 +12,29 @@ import { saveSwatGptNotification } from "@/lib/plannerNotifications";
 const PROMO_COOKIE = "planner_swatgpt_promo_seen";
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
+const promoSeen = () =>
+  document.cookie
+    .split("; ")
+    .some((cookie) => cookie.startsWith(`${PROMO_COOKIE}=`));
+
+/** Recommends SwatGPT once, after the first course is added; afterwards it lives in the notification bell. */
 export default function SwatGptPromo() {
   const [isMounted, setIsMounted] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const dismiss = useCallback(() => {
+    clearTimeout(dismissTimer.current);
+    saveSwatGptNotification();
+    setIsVisible(false);
+    setTimeout(() => setIsMounted(false), 300);
+  }, []);
 
   useEffect(() => {
-    const hasSeenPromo = document.cookie
-      .split("; ")
-      .some((cookie) => cookie.startsWith(`${PROMO_COOKIE}=`));
-
-    if (hasSeenPromo) saveSwatGptNotification();
-
-    function dismiss() {
-      saveSwatGptNotification();
-      setIsVisible(false);
-      setTimeout(() => setIsMounted(false), 300);
-    }
+    if (promoSeen()) saveSwatGptNotification();
 
     function showPromo() {
-      const hasSeenPromo = document.cookie
-        .split("; ")
-        .some((cookie) => cookie.startsWith(`${PROMO_COOKIE}=`));
-
-      if (hasSeenPromo) return;
+      if (promoSeen()) return;
 
       document.cookie = `${PROMO_COOKIE}=1; Max-Age=${ONE_YEAR}; Path=/; SameSite=Lax`;
       setIsMounted(true);
@@ -44,19 +43,11 @@ export default function SwatGptPromo() {
     }
 
     window.addEventListener(COURSE_ADDED_EVENT, showPromo);
-
     return () => {
       window.removeEventListener(COURSE_ADDED_EVENT, showPromo);
-      if (dismissTimer.current) clearTimeout(dismissTimer.current);
+      clearTimeout(dismissTimer.current);
     };
-  }, []);
-
-  function dismiss() {
-    if (dismissTimer.current) clearTimeout(dismissTimer.current);
-    saveSwatGptNotification();
-    setIsVisible(false);
-    setTimeout(() => setIsMounted(false), 300);
-  }
+  }, [dismiss]);
 
   if (!isMounted) return null;
 
@@ -79,8 +70,8 @@ export default function SwatGptPromo() {
             Enjoying Planner? You may like SwatGPT.
           </h2>
           <p className="mt-1 text-sm leading-5 text-default-500">
-            Get help answering questions about Swarthmore, campus resources,
-            and student life.
+            Get help answering questions about Swarthmore, campus resources, and
+            student life.
           </p>
           <Button
             as={Link}
