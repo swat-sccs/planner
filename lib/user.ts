@@ -1,6 +1,8 @@
 import "server-only";
 import type { Session } from "next-auth";
+import { cache } from "react";
 
+import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
 /** The database row for a signed-in Keycloak user, created on first sight. */
@@ -14,6 +16,11 @@ export async function findOrCreateUser({ id, email, name }: Session["user"]) {
     })
   );
 }
+
+export const getUser = cache(async () => {
+  const user = (await auth())?.user;
+  return user?.id ? findOrCreateUser(user) : null;
+});
 
 /** Records at most one visit per user per UTC day. */
 export async function recordDailyActivity(user: Session["user"]) {

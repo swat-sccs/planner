@@ -1,172 +1,74 @@
-import { MeetingTime } from "@prisma/client";
-// api/test.ts
-import { NextResponse, NextRequest } from "next/server";
+import ical, { ICalCalendarMethod, ICalEventRepeatingFreq, ICalWeekday } from "ical-generator";
+import { NextRequest, NextResponse } from "next/server";
 
-import prisma from "../../../lib/prisma";
-import { auth } from "../../../lib/auth";
-import ical, {
-  ICalCalendarMethod,
-  ICalEventRepeatingFreq,
-  ICalWeekday,
-} from "ical-generator";
+import { decodeHtml } from "@/lib/format";
+import prisma from "@/lib/prisma";
+import { WEEKDAYS } from "@/lib/schedule";
+import { getUser } from "@/lib/user";
 
-function getFirstClassOffset(
-  firstDayOfSemester: Date,
-  meetingTimes: MeetingTime
-) {
-  const meetingDays = [
-    meetingTimes.sunday,
-    meetingTimes.monday,
-    meetingTimes.tuesday,
-    meetingTimes.wednesday,
-    meetingTimes.thursday,
-    meetingTimes.friday,
-    meetingTimes.saturday,
-  ];
-  const offsets = meetingDays
-    .map((meets, day) =>
-      meets ? (day - firstDayOfSemester.getDay() + 7) % 7 : null
-    )
-    .filter((offset): offset is number => offset !== null);
+const ICAL_DAYS = [
+  ICalWeekday.SU, ICalWeekday.MO, ICalWeekday.TU, ICalWeekday.WE, ICalWeekday.TH, ICalWeekday.FR, ICalWeekday.SA,
+];
 
-  return offsets.length > 0 ? Math.min(...offsets) : 0;
-}
-
-function parseExportDate(value: string | null, endOfDay = false) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
-  if (!match) return null;
-
-  const date = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    endOfDay ? 23 : 0,
-    endOfDay ? 59 : 0,
-    endOfDay ? 59 : 0,
-    0
-  );
-
-  return Number.isNaN(date.getTime()) ? null : date;
-}
+/** "2026-01-20" -> [2026, 0, 20] */
+const parseDay = (value: string | null) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
+  return match && ([+match[1], +match[2] - 1, +match[3]] as const);
+};
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const planId = Number(searchParams.get("id"));
-  const firstDayOfSem = parseExportDate(searchParams.get("start"));
-  const lastDayOfSem = parseExportDate(searchParams.get("end"), true);
-  const session = await auth();
+  const params = request.nextUrl.searchParams;
+  const planId = Number(params.get("id"));
+  const start = parseDay(params.get("start"));
+  const end = parseDay(params.get("end"));
+  const user = await getUser();
 
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!Number.isInteger(planId) || planId <= 0) {
-    return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
-  }
-  if (!firstDayOfSem || !lastDayOfSem || firstDayOfSem > lastDayOfSem) {
-    return NextResponse.json(
-      { error: "A valid semester start and end date are required" },
-      { status: 400 }
-    );
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!Number.isInteger(planId) || planId <= 0) return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
+  if (!start || !end || new Date(...start) > new Date(...end)) {
+    return NextResponse.json({ error: "A valid semester start and end date are required" }, { status: 400 });
   }
 
-  // Given an incoming request...
-  const newHeaders = new Headers();
-
-  if (planId) {
-    const coursePlan = await prisma.coursePlan.findFirst({
-      where: {
-        id: planId,
-        User: { uuid: session.user.id },
+  const plan = await prisma.coursePlan.findFirst({
+    where: { id: planId, userId: user.id },
+    select: {
+      name: true,
+      courses: {
+        select: { courseTitle: true, subject: true, courseNumber: true, facultyMeet: { select: { meetingTimes: true } } },
       },
-      include: {
-        courses: {
-          include: {
-            facultyMeet: {
-              include: { meetingTimes: true },
-            },
-          },
-        },
-      },
-    });
-    if (coursePlan) {
-      const calendar = ical({ name: coursePlan?.name });
-      // A method is required for outlook to display event as an invitation
-      calendar.method(ICalCalendarMethod.REQUEST);
+    },
+  });
+  if (!plan) return NextResponse.json({ error: "Plan not found" }, { status: 404 });
 
-      for (const course of coursePlan?.courses) {
-        if (
-          course.facultyMeet.meetingTimes.beginTime &&
-          course.facultyMeet.meetingTimes.endTime
-        ) {
-          const meetingTimes = course.facultyMeet.meetingTimes;
-          const repeatArray: ICalWeekday[] = [];
+  const calendar = ical({ name: plan.name, method: ICalCalendarMethod.REQUEST });
+  // Event times are written as New York wall-clock times built from local Date fields,
+  // while UNTIL is serialized in UTC: 05:00Z the next day is just past midnight in New York.
+  const until = new Date(Date.UTC(end[0], end[1], end[2] + 1, 5));
 
-          // Build the repeat days array
-          if (meetingTimes.monday) repeatArray.push(ICalWeekday.MO);
-          if (meetingTimes.tuesday) repeatArray.push(ICalWeekday.TU);
-          if (meetingTimes.wednesday) repeatArray.push(ICalWeekday.WE);
-          if (meetingTimes.thursday) repeatArray.push(ICalWeekday.TH);
-          if (meetingTimes.friday) repeatArray.push(ICalWeekday.FR);
-          if (meetingTimes.saturday) repeatArray.push(ICalWeekday.SA);
-          if (meetingTimes.sunday) repeatArray.push(ICalWeekday.SU);
+  for (const { courseTitle, subject, courseNumber, facultyMeet: { meetingTimes: m } } of plan.courses) {
+    const days = WEEKDAYS.flatMap((day, i) => (m[day] ? [i] : []));
+    if (!m.beginTime || !m.endTime || !days.length) continue;
 
-          // Parse the time strings (format: "HHMM" like "0930" or "1445")
-          const beginHour = parseInt(
-            meetingTimes.beginTime.substring(0, 2),
-            10
-          );
-          const beginMin = parseInt(meetingTimes.beginTime.substring(2), 10);
-          const endHour = parseInt(meetingTimes.endTime.substring(0, 2), 10);
-          const endMin = parseInt(meetingTimes.endTime.substring(2), 10);
+    const first = new Date(...start);
+    first.setDate(first.getDate() + Math.min(...days.map((day) => (day - first.getDay() + 7) % 7)));
+    const at = (time: string) => new Date(first.getFullYear(), first.getMonth(), first.getDate(), +time.slice(0, 2), +time.slice(2));
 
-          // Calculate the first occurrence date based on meeting days
-          const dayOffset = getFirstClassOffset(firstDayOfSem, meetingTimes);
-
-          // Create the start date: first day of semester + offset to first meeting day
-          const classStart = new Date(firstDayOfSem);
-          classStart.setDate(classStart.getDate() + dayOffset);
-          classStart.setHours(beginHour, beginMin, 0, 0);
-
-          // Create the end date: same day as start, but with end time
-          const classEnd = new Date(classStart);
-          classEnd.setHours(endHour, endMin, 0, 0);
-
-          calendar
-            .createEvent({
-              start: classStart,
-              end: classEnd,
-              summary: course.courseTitle.replace("&amp;", "&"),
-              description: course.subject + " " + course.courseNumber,
-              location: meetingTimes.building + " " + meetingTimes.room,
-            })
-            .repeating({
-              freq: ICalEventRepeatingFreq.WEEKLY,
-              until: lastDayOfSem,
-              byDay: repeatArray,
-            })
-            .timezone("America/New_York");
-        }
-      }
-
-      // Add a new header
-      newHeaders.set("Content-Type", "text/calendar; charset=utf-8");
-      newHeaders.set(
-        "Content-Disposition",
-        `attachment; filename="${coursePlan.name.replace(/[\r\n"\\/]/g, "_")}.ics"`
-      );
-      return new Response(
-        new Blob([calendar.toString()], { type: "text/calendar" }),
-        {
-          status: 200,
-          headers: newHeaders,
-        }
-      );
-    }
-    return NextResponse.json("Course plan not found", {
-      status: 404,
-    });
+    calendar
+      .createEvent({
+        start: at(m.beginTime),
+        end: at(m.endTime),
+        summary: decodeHtml(courseTitle),
+        description: `${subject} ${courseNumber}`,
+        location: `${m.building} ${m.room}`.trim(),
+        timezone: "America/New_York",
+      })
+      .repeating({ freq: ICalEventRepeatingFreq.WEEKLY, until, byDay: days.map((day) => ICAL_DAYS[day]) });
   }
-  return NextResponse.json("Invalid course plan", {
-    status: 400,
+
+  return new Response(calendar.toString(), {
+    headers: {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${plan.name.replace(/[^\w\- ]/g, "_")}.ics"`,
+    },
   });
 }
