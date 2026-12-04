@@ -22,74 +22,75 @@
 
 ## 🏁 Getting Started
 
-### Install
+### Prerequisites
 
-<ul>
+- [Node.js](https://nodejs.org/en) 20.9 or newer
+- [Docker](https://docs.docker.com/engine/install/)
+- [Go](https://go.dev/dl/) (only to run the scraper)
 
-[Golang](https://go.dev/dl/)
-
-[NodeJS](https://nodejs.org/en) v18.18 or higher
-
-[Docker](https://docs.docker.com/engine/install/)
-
-</ul>
-
-### Clone the Repo
+### Setup
 
 ```bash
-  git clone --recursive https://github.com/swat-sccs/planner.git
-  git checkout dev
-  cd planner
+git clone --recursive https://github.com/swat-sccs/planner.git
+cd planner
+npm ci
 ```
 
-### Configure your .env file
-
-Paste the following into a .env in the root of the project.
+Create `.env` in the project root:
 
 ```bash
-echo 'DATABASE_URL="postgresql://postgres:example@localhost:5432/planner_db"' > .env
+DATABASE_URL="postgresql://postgres:example@localhost:5432/planner_db"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET=""
+KEYCLOAK_ID=""
+KEYCLOAK_SECRET=""
+KEYCLOAK_ISSUER=""
 ```
 
-Pase the following into a .env in the /swatscraper dir
-
-```bash
-  echo 'HOST=localhost
-        SQL_USER=postgres
-        PASS=example
-        DBNAME=planner_db
-        OPMODE="DEV"' > ./swatscraper/.env
-```
+Generate `NEXTAUTH_SECRET` with `openssl rand -base64 32`; the `KEYCLOAK_*` values come from the Keycloak client.
 
 ### Run the development server
 
 ```bash
-docker compose -f docker-compose.debug.yml up -d
+docker compose -f docker-compose.debug.yml up -d planner-db-dev
+npx prisma migrate deploy
+npm run dev
+```
+
+Or run everything in Docker with `docker compose -f docker-compose.debug.yml up -d`.
+
+Head on over to http://localhost:3000. `npx prisma studio` lets you browse the database.
+
+### Load course data
+
+Create `swatscraper/.env`:
+
+```bash
+HOST=localhost
+SQL_USER=postgres
+PASS=example
+DBNAME=planner_db
+OPMODE=DEV
+```
+
+Then run the scraper (it defaults to the term currently published on the course schedule):
+
+```bash
 cd swatscraper
+go run . # or: go run . -semester=fall -year=2026
 ```
 
-first run only:
+### Checks
 
 ```bash
-go mod init github.com/swatscraper
-go mod tidy
-go run main.go -semester=spring -year=2025 # Change to semester of choice
+npm run lint
+npm run typecheck
+npm run build
 ```
-
-## View the dev site
-
-Head on over to http://localhost:3000
-
-### (Optional) View the database visually and in the browser!
-
-```bash
-npx prisma studio
-```
-
-Head on over to http://localhost:5555. Use this to confirm your database is populated.
 
 ## 📡 Technologies in Use
 
-- [Next.js 14](https://nextjs.org/docs/getting-started)
+- [Next.js 16](https://nextjs.org/docs)
 - [HeroUI v2](https://v2.heroui.com/)
 - [Tailwind CSS](https://tailwindcss.com/)
 - [Tailwind Variants](https://tailwind-variants.org)
