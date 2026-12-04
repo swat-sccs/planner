@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
 import {
   Button,
   Chip,
@@ -17,26 +16,30 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import { parseDate, type DateValue } from "@internationalized/date";
+import { useState } from "react";
 
+type DateSource = "college-calendar" | "course-data";
+
+/** Response of /api/exportical/dates (fields used here). */
 type DateSuggestion = {
   semester: string;
-  semesterCode: string;
   semesterSource: "current-date" | "course-selection";
   startDate: string | null;
   endDate: string | null;
-  startSource: "college-calendar" | "course-data" | null;
-  endSource: "college-calendar" | "course-data" | null;
-  feedAvailable: boolean;
+  startSource: DateSource | null;
+  endSource: DateSource | null;
   feedUrl: string;
 };
 
-function sourceLabel(source: DateSuggestion["startSource"]) {
-  if (source === "college-calendar") return "College calendar";
-  if (source === "course-data") return "Course schedule";
-  return "Enter manually";
-}
+const SOURCE_LABELS: Record<DateSource, string> = {
+  "college-calendar": "College calendar",
+  "course-data": "Course schedule",
+};
 
-export default function CalendarExportButton({ planId }: { planId: Number }) {
+const sourceLabel = (source?: DateSource | null) =>
+  source ? SOURCE_LABELS[source] : "Enter manually";
+
+export default function CalendarExportButton({ planId }: { planId: number }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -55,19 +58,13 @@ export default function CalendarExportButton({ planId }: { planId: Number }) {
 
     try {
       const response = await fetch(`/api/exportical/dates?id=${planId}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to find dates");
+      if (!response.ok) throw new Error(response.statusText);
 
-      const nextSuggestion = data as DateSuggestion;
-      setSuggestion(nextSuggestion);
-      if (nextSuggestion.startDate) {
-        setStartDate(parseDate(nextSuggestion.startDate));
-      }
-      if (nextSuggestion.endDate) {
-        setEndDate(parseDate(nextSuggestion.endDate));
-      }
-    } catch (loadError) {
-      console.error(loadError);
+      const data: DateSuggestion = await response.json();
+      setSuggestion(data);
+      if (data.startDate) setStartDate(parseDate(data.startDate));
+      if (data.endDate) setEndDate(parseDate(data.endDate));
+    } catch {
       setError(
         "We could not determine the semester dates. You can still enter them manually."
       );
@@ -94,26 +91,22 @@ export default function CalendarExportButton({ planId }: { planId: Number }) {
         start: startDate.toString(),
         end: endDate.toString(),
       });
-      const response = await fetch(`/api/exportical?${params.toString()}`);
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new Error(data?.error || "Unable to export calendar");
-      }
+      const response = await fetch(`/api/exportical?${params}`);
+      if (!response.ok) throw new Error(response.statusText);
 
       const blobUrl = URL.createObjectURL(await response.blob());
-      const disposition = response.headers.get("Content-Disposition") || "";
-      const filename =
-        /filename="([^"]+)"/i.exec(disposition)?.[1] || "course-plan.ics";
-      const downloadLink = document.createElement("a");
-      downloadLink.href = blobUrl;
-      downloadLink.download = filename;
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      downloadLink.remove();
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download =
+        /filename="([^"]+)"/i.exec(
+          response.headers.get("Content-Disposition") ?? ""
+        )?.[1] ?? "course-plan.ics";
+      document.body.append(link);
+      link.click();
+      link.remove();
       URL.revokeObjectURL(blobUrl);
       setIsOpen(false);
-    } catch (downloadError) {
-      console.error(downloadError);
+    } catch {
       setError("The calendar could not be downloaded. Please try again.");
     } finally {
       setIsDownloading(false);
@@ -206,11 +199,11 @@ export default function CalendarExportButton({ planId }: { planId: Number }) {
                           isRequired
                           granularity="day"
                           label="Classes begin"
-                          value={startDate as ComponentProps<typeof DatePicker>["value"]}
+                          value={startDate}
                           onChange={setStartDate}
                         />
                         <Chip className="w-fit" size="sm" variant="flat">
-                          {sourceLabel(suggestion?.startSource || null)}
+                          {sourceLabel(suggestion?.startSource)}
                         </Chip>
                       </div>
                       <div className="flex flex-col gap-2">
@@ -218,12 +211,12 @@ export default function CalendarExportButton({ planId }: { planId: Number }) {
                           isRequired
                           granularity="day"
                           label="Classes end"
-                          minValue={startDate as ComponentProps<typeof DatePicker>["minValue"]}
-                          value={endDate as ComponentProps<typeof DatePicker>["value"]}
+                          minValue={startDate}
+                          value={endDate}
                           onChange={setEndDate}
                         />
                         <Chip className="w-fit" size="sm" variant="flat">
-                          {sourceLabel(suggestion?.endSource || null)}
+                          {sourceLabel(suggestion?.endSource)}
                         </Chip>
                       </div>
                     </div>

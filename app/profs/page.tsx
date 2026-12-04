@@ -63,7 +63,7 @@ export default function ProfPage(props: any) {
 
       <div className="w-full lg:hidden">
         <div className="w-full">
-          <Search mobile={false} />
+          <Search />
         </div>
       </div>
 

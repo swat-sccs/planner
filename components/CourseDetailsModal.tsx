@@ -18,73 +18,62 @@ import {
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import moment from "moment";
 import { useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 
-import {
-  addCourseToPlan,
-  getCourseDetails,
-  getUserPlanOptions,
-} from "@/actions/getStats";
+import { getCourseDetails } from "@/actions/courses";
+import { addCourse, getPlanOptions } from "@/actions/plans";
 import { announceCourseAdded } from "@/lib/courseAddedEvent";
+import { decodeHtml, termLabel } from "@/lib/format";
+import { WEEKDAYS, clockTime } from "@/lib/schedule";
 
-type PlanOption = {
+type CourseSummary = {
   id: number;
-  name: string;
-  year: string;
+  courseTitle: string;
+  subject: string;
+  courseNumber: string;
 };
+type CourseDetails = NonNullable<Awaited<ReturnType<typeof getCourseDetails>>>;
+type PlanOption = Awaited<ReturnType<typeof getPlanOptions>>[number];
 
-type CourseDetailsModalProps = {
-  course: any;
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
-};
-
-function decodeDescriptionText(value: string) {
-  return value
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/�/g, " ");
-}
+/** Scraped descriptions are HTML; render them as text. */
+const plainText = (html: string) =>
+  decodeHtml(
+    html
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/�/g, " ")
+  );
 
 function safeLink(href: string) {
-  const decodedHref = decodeDescriptionText(href);
-
   try {
-    const url = new URL(decodedHref);
-    return ["http:", "https:"].includes(url.protocol) ? url.toString() : null;
+    const url = new URL(plainText(href));
+    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
   } catch {
     return null;
   }
 }
 
+/** Description text with its anchors kept as (http/https only) links. */
 function renderDescription(description: string) {
-  const anchors = /<a\s+([^>]*?)>([\s\S]*?)<\/a>/gi;
-  const output: React.ReactNode[] = [];
+  const output: ReactNode[] = [];
   let cursor = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = anchors.exec(description)) !== null) {
-    if (match.index > cursor) {
-      output.push(decodeDescriptionText(description.slice(cursor, match.index)));
-    }
-
-    const hrefMatch = match[1].match(
+  for (const match of description.matchAll(/<a\s+([^>]*?)>([\s\S]*?)<\/a>/gi)) {
+    const [anchor, attributes, text] = match;
+    const href = safeLink(
       /href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i
+        .exec(attributes)
+        ?.slice(1)
+        .find(Boolean) ?? ""
     );
-    const href = hrefMatch
-      ? safeLink(hrefMatch[1] || hrefMatch[2] || hrefMatch[3] || "")
-      : null;
-    const label = decodeDescriptionText(match[2]);
+    const label = plainText(text);
 
     output.push(
+      plainText(description.slice(cursor, match.index)),
       href ? (
         <a
-          key={`description-link-${match.index}`}
+          key={match.index}
           className="font-semibold text-primary underline decoration-primary/35 underline-offset-2 hover:decoration-primary"
           href={href}
           rel="noopener noreferrer"
@@ -96,110 +85,221 @@ function renderDescription(description: string) {
         label
       )
     );
-    cursor = anchors.lastIndex;
+    cursor = match.index + anchor.length;
   }
 
-  if (cursor < description.length) {
-    output.push(decodeDescriptionText(description.slice(cursor)));
-  }
-
+  output.push(plainText(description.slice(cursor)));
   return output;
 }
 
+function Meeting({
+  meeting: m,
+}: {
+  meeting: CourseDetails["facultyMeet"]["meetingTimes"];
+}) {
+  const days = WEEKDAYS.filter((day) => m[day])
+    .map((day) => day[0].toUpperCase() + day.slice(1, 3))
+    .join(", ");
+
+  return (
+    <div className="shrink-0 rounded-xl border border-default-200 p-4">
+      <div className="text-xs font-bold uppercase tracking-wide text-default-500">
+        Meeting details
+      </div>
+      <div className="mt-2 font-semibold">
+        {days || "Schedule unavailable"}
+        {m.beginTime
+          ? ` · ${clockTime(m.beginTime)} – ${clockTime(m.endTime)}`
+          : ""}
+      </div>
+      <div className="mt-1 text-sm text-default-500">
+        {m.buildingDescription || "Location TBA"}
+        {m.room ? ` ${m.room}` : ""}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-xl bg-default-100 p-3">
+      <div className="text-xs font-semibold text-default-500">{label}</div>
+      <div className="mt-1 truncate text-sm font-bold">{children}</div>
+    </div>
+  );
+}
+
+function Details({
+  course,
+  onClose,
+}: {
+  course: CourseSummary;
+  onClose: () => void;
+}) {
+  const signedIn = useSession().status === "authenticated";
+  // undefined while loading, null if the course couldn't be loaded.
+  const [details, setDetails] = useState<CourseDetails | null>();
+  const [plans, setPlans] = useState<PlanOption[]>();
+  const [addedTo, setAddedTo] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [adding, startAdding] = useTransition();
+
+  useEffect(() => {
+    Promise.all([
+      getCourseDetails(course.id),
+      signedIn ? getPlanOptions() : [],
+    ]).then(
+      ([details, plans]) => {
+        setDetails(details);
+        setPlans(plans);
+      },
+      () => setDetails(null)
+    );
+  }, [course.id, signedIn]);
+
+  function addTo(plan: PlanOption) {
+    setFailed(false);
+    startAdding(async () => {
+      try {
+        await addCourse(plan.id, course.id);
+        setAddedTo(plan.name);
+        announceCourseAdded();
+      } catch {
+        setFailed(true);
+      }
+    });
+  }
+
+  const footnote = !signedIn
+    ? "Sign in to add courses to a plan."
+    : plans?.length === 0
+      ? "Create a plan before adding this course."
+      : failed
+        ? "The course could not be added. Please try again."
+        : "";
+
+  return (
+    <>
+      <ModalHeader className="flex shrink-0 flex-col gap-1 border-b border-default-200 px-6 py-5">
+        <span className="text-xl font-bold tracking-tight">
+          {decodeHtml(course.courseTitle) || "Course details"}
+        </span>
+        <span className="text-sm font-medium text-default-500">
+          {course.subject} {course.courseNumber}
+        </span>
+      </ModalHeader>
+
+      <ModalBody className="min-h-0 gap-5 overflow-hidden px-6 py-5">
+        {details === undefined ? (
+          <div className="grid min-h-64 place-items-center">
+            <CircularProgress
+              aria-label="Loading course details"
+              label="Loading course details"
+              size="lg"
+            />
+          </div>
+        ) : details ? (
+          <>
+            <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Instructor">
+                {decodeHtml(details.instructor.displayName) || "TBA"}
+              </Stat>
+              <Stat label="Credits">{details.creditHours}</Stat>
+              <Stat label="Seats available">{details.seatsAvailable}</Stat>
+              <Stat label="Semester">{termLabel(details.year)}</Stat>
+            </div>
+
+            <Meeting meeting={details.facultyMeet.meetingTimes} />
+
+            {details.sectionAttributes.length > 0 ? (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {details.sectionAttributes.map(({ code }) => (
+                  <Chip key={code} color="primary" size="sm" variant="flat">
+                    {code}
+                  </Chip>
+                ))}
+              </div>
+            ) : null}
+
+            <Divider className="shrink-0" />
+
+            <div className="flex min-h-0 flex-1 flex-col">
+              <h3 className="shrink-0 font-bold">Course description</h3>
+              <div className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent">
+                <p className="whitespace-pre-line text-sm leading-6 text-default-600">
+                  {details.description
+                    ? renderDescription(details.description)
+                    : "No course description is currently available."}
+                </p>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="py-12 text-center text-default-500">
+            Course details could not be loaded.
+          </div>
+        )}
+      </ModalBody>
+
+      <ModalFooter className="shrink-0 border-t border-default-200 px-6 py-4">
+        <div className="mr-auto self-center text-sm text-default-500">
+          {footnote}
+        </div>
+        <Button variant="light" onPress={onClose}>
+          Close
+        </Button>
+        <Dropdown placement="bottom-end">
+          <DropdownTrigger>
+            <Button
+              className={
+                addedTo
+                  ? "!bg-emerald-500 !text-white dark:!bg-emerald-400 dark:!text-slate-950"
+                  : "!bg-[#f46523] !text-white shadow-md shadow-orange-950/15 hover:!bg-[#dc571d] dark:!bg-orange-400 dark:!text-slate-950 dark:hover:!bg-orange-300"
+              }
+              isDisabled={!details || !plans?.length}
+              isLoading={adding}
+              startContent={
+                addedTo ? (
+                  <CheckCircleOutlineIcon fontSize="small" />
+                ) : (
+                  <AddCircleOutlineIcon fontSize="small" />
+                )
+              }
+              endContent={<KeyboardArrowDownIcon fontSize="small" />}
+            >
+              {addedTo ? `Added to ${addedTo}` : "Add to plan"}
+            </Button>
+          </DropdownTrigger>
+          <DropdownMenu
+            aria-label="Choose a plan for this course"
+            items={plans ?? []}
+            onAction={(key) => {
+              const plan = plans?.find(({ id }) => id === Number(key));
+              if (plan) addTo(plan);
+            }}
+          >
+            {(plan) => (
+              <DropdownItem key={plan.id} description={termLabel(plan.year)}>
+                {plan.name}
+              </DropdownItem>
+            )}
+          </DropdownMenu>
+        </Dropdown>
+      </ModalFooter>
+    </>
+  );
+}
+
+/** Course details with "add to plan"; `course` only needs the fields shown while the rest loads. */
 export default function CourseDetailsModal({
   course,
   isOpen,
   onOpenChange,
-}: CourseDetailsModalProps) {
-  const { data: session } = useSession();
-  const [details, setDetails] = useState<any>(course);
-  const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
-  const [courseLoading, setCourseLoading] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-  const [addState, setAddState] = useState<
-    "idle" | "added" | "no-plan" | "error"
-  >("idle");
-  const [addedPlanName, setAddedPlanName] = useState("");
-
-  useEffect(() => {
-    if (!isOpen || !course?.id) return;
-
-    let isCurrent = true;
-    setDetails(course);
-    setCourseLoading(!course.subject);
-    setPlanOptions([]);
-    setAddState("idle");
-    setAddedPlanName("");
-
-    Promise.all([getCourseDetails(course.id), getUserPlanOptions()])
-      .then(([courseDetails, plans]) => {
-        if (!isCurrent) return;
-        if (courseDetails) setDetails(courseDetails);
-        setPlanOptions(plans);
-      })
-      .catch((error) => {
-        console.error(error);
-      })
-      .finally(() => {
-        if (isCurrent) setCourseLoading(false);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [course, isOpen]);
-
-  async function addToPlan(planId: number) {
-    if (!details || !session) return;
-
-    setIsAdding(true);
-    setAddState("idle");
-
-    try {
-      const result = await addCourseToPlan(details.id, planId);
-      const plan = planOptions.find((option) => option.id === planId);
-
-      if (result.ok) {
-        setAddedPlanName(plan?.name || "plan");
-        setAddState("added");
-        announceCourseAdded();
-      } else {
-        setAddState(result.reason === "not-found" ? "no-plan" : "error");
-      }
-    } catch (error) {
-      console.error(error);
-      setAddState("error");
-    } finally {
-      setIsAdding(false);
-    }
-  }
-
-  function formatMeetingTime(time?: string) {
-    if (!time) return "";
-    return moment(time, "HHmm").format("h:mm A");
-  }
-
-  function meetingDays(meetingTime: any) {
-    if (!meetingTime) return "Schedule unavailable";
-
-    const days = [
-      ["Mon", meetingTime.monday],
-      ["Tue", meetingTime.tuesday],
-      ["Wed", meetingTime.wednesday],
-      ["Thu", meetingTime.thursday],
-      ["Fri", meetingTime.friday],
-      ["Sat", meetingTime.saturday],
-      ["Sun", meetingTime.sunday],
-    ];
-
-    return (
-      days
-        .filter(([, meets]) => meets)
-        .map(([day]) => day)
-        .join(", ") || "Schedule unavailable"
-    );
-  }
-
+}: {
+  course: CourseSummary | null;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}) {
   return (
     <Modal
       classNames={{
@@ -207,7 +307,7 @@ export default function CourseDetailsModal({
         base: "!m-0 h-[92dvh] max-h-[92dvh] overflow-hidden",
         body: "!overflow-hidden",
       }}
-      isOpen={isOpen}
+      isOpen={isOpen && !!course}
       onOpenChange={onOpenChange}
       placement="center"
       scrollBehavior="inside"
@@ -215,198 +315,15 @@ export default function CourseDetailsModal({
       size="2xl"
     >
       <ModalContent>
-        {(onClose) => (
-          <>
-            <ModalHeader className="flex shrink-0 flex-col gap-1 border-b border-default-200 px-6 py-5">
-              <span className="text-xl font-bold tracking-tight">
-                {details?.courseTitle?.replace("&amp;", "&") ||
-                  "Course details"}
-              </span>
-              {details?.subject ? (
-                <span className="text-sm font-medium text-default-500">
-                  {details.subject} {details.courseNumber}
-                </span>
-              ) : null}
-            </ModalHeader>
-
-            <ModalBody className="min-h-0 gap-5 overflow-hidden px-6 py-5">
-              {courseLoading && !details?.subject ? (
-                <div className="grid min-h-64 place-items-center">
-                  <CircularProgress
-                    aria-label="Loading course details"
-                    label="Loading course details"
-                    size="lg"
-                  />
-                </div>
-              ) : details?.subject ? (
-                <>
-                  <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div className="rounded-xl bg-default-100 p-3">
-                      <div className="text-xs font-semibold text-default-500">
-                        Instructor
-                      </div>
-                      <div className="mt-1 truncate text-sm font-bold">
-                        {details.instructor?.displayName?.replace(
-                          "&#39;",
-                          "'"
-                        ) || "TBA"}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-default-100 p-3">
-                      <div className="text-xs font-semibold text-default-500">
-                        Credits
-                      </div>
-                      <div className="mt-1 text-sm font-bold">
-                        {details.creditHours}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-default-100 p-3">
-                      <div className="text-xs font-semibold text-default-500">
-                        Seats available
-                      </div>
-                      <div className="mt-1 text-sm font-bold">
-                        {details.seatsAvailable}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-default-100 p-3">
-                      <div className="text-xs font-semibold text-default-500">
-                        Semester
-                      </div>
-                      <div className="mt-1 text-sm font-bold">
-                        {details.year
-                          ?.replace("F", "Fall ")
-                          .replace("S", "Spring ")}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 rounded-xl border border-default-200 p-4">
-                    <div className="text-xs font-bold uppercase tracking-wide text-default-500">
-                      Meeting details
-                    </div>
-                    <div className="mt-2 font-semibold">
-                      {meetingDays(details.facultyMeet?.meetingTimes)}
-                      {details.facultyMeet?.meetingTimes?.beginTime ? (
-                        <>
-                          {" "}·{" "}
-                          {formatMeetingTime(
-                            details.facultyMeet.meetingTimes.beginTime
-                          )}
-                          {" – "}
-                          {formatMeetingTime(
-                            details.facultyMeet.meetingTimes.endTime
-                          )}
-                        </>
-                      ) : null}
-                    </div>
-                    <div className="mt-1 text-sm text-default-500">
-                      {details.facultyMeet?.meetingTimes
-                        ?.buildingDescription || "Location TBA"}
-                      {details.facultyMeet?.meetingTimes?.room
-                        ? ` ${details.facultyMeet.meetingTimes.room}`
-                        : ""}
-                    </div>
-                  </div>
-
-                  {details.sectionAttributes?.length > 0 ? (
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      {details.sectionAttributes.map((attribute: any) => (
-                        <Chip
-                          key={attribute.id}
-                          color="primary"
-                          size="sm"
-                          variant="flat"
-                        >
-                          {attribute.code}
-                        </Chip>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  <Divider className="shrink-0" />
-
-                  <div className="flex min-h-0 flex-1 flex-col">
-                    <h3 className="shrink-0 font-bold">Course description</h3>
-                    <div className="mt-2 min-h-0 flex-1 overscroll-contain overflow-y-auto pr-3 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent">
-                      <p className="whitespace-pre-line text-sm leading-6 text-default-600">
-                        {details.description
-                          ? renderDescription(details.description)
-                          : "No course description is currently available."}
-                      </p>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="py-12 text-center text-default-500">
-                  Course details could not be loaded.
-                </div>
-              )}
-            </ModalBody>
-
-            <ModalFooter className="shrink-0 border-t border-default-200 px-6 py-4">
-              <div className="mr-auto self-center text-sm text-default-500">
-                {!session
-                  ? "Sign in to add courses to a plan."
-                  : !courseLoading && planOptions.length === 0
-                    ? "Create a plan before adding this course."
-                    : addState === "no-plan"
-                      ? "That plan is no longer available."
-                      : addState === "error"
-                        ? "The course could not be added. Please try again."
-                        : ""}
-              </div>
-              <Button variant="light" onPress={onClose}>
-                Close
-              </Button>
-              <Dropdown placement="bottom-end">
-                <DropdownTrigger>
-                  <Button
-                    className={
-                      addState === "added"
-                        ? "!bg-emerald-500 !text-white dark:!bg-emerald-400 dark:!text-slate-950"
-                        : "!bg-[#f46523] !text-white shadow-md shadow-orange-950/15 hover:!bg-[#dc571d] dark:!bg-orange-400 dark:!text-slate-950 dark:hover:!bg-orange-300"
-                    }
-                    isDisabled={
-                      !session ||
-                      courseLoading ||
-                      !details?.subject ||
-                      planOptions.length === 0
-                    }
-                    isLoading={isAdding}
-                    startContent={
-                      addState === "added" ? (
-                        <CheckCircleOutlineIcon fontSize="small" />
-                      ) : (
-                        <AddCircleOutlineIcon fontSize="small" />
-                      )
-                    }
-                    endContent={<KeyboardArrowDownIcon fontSize="small" />}
-                  >
-                    {addState === "added"
-                      ? `Added to ${addedPlanName}`
-                      : "Add to plan"}
-                  </Button>
-                </DropdownTrigger>
-                <DropdownMenu
-                  aria-label="Choose a plan for this course"
-                  items={planOptions}
-                  onAction={(key) => addToPlan(Number(key))}
-                >
-                  {(plan) => (
-                    <DropdownItem
-                      key={plan.id}
-                      description={plan.year
-                        .replace("F", "Fall ")
-                        .replace("S", "Spring ")}
-                    >
-                      {plan.name}
-                    </DropdownItem>
-                  )}
-                </DropdownMenu>
-              </Dropdown>
-            </ModalFooter>
-          </>
-        )}
+        {(onClose) =>
+          course ? (
+            <Details
+              key={course.id}
+              course={course}
+              onClose={onClose}
+            />
+          ) : null
+        }
       </ModalContent>
     </Modal>
   );

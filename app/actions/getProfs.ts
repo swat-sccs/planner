@@ -4,7 +4,6 @@ import { cookies } from "next/headers";
 import prisma from "../../lib/prisma";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
-import { getPlanCookie } from "./actions";
 import { Faculty, Rating } from "@prisma/client";
 
 function returnProfNameList(list: Faculty[]) {

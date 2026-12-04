@@ -1,175 +1,79 @@
 "use client";
 
-import { Input } from "@heroui/react";
-import { useSearchParams, usePathname, useRouter } from "next/navigation";
-import { useDebouncedCallback } from "use-debounce";
-import FilterListIcon from "@mui/icons-material/FilterList";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Button,
   Drawer,
-  DrawerContent,
-  DrawerHeader,
   DrawerBody,
+  DrawerContent,
   DrawerFooter,
+  DrawerHeader,
+  Input,
+  useDisclosure,
 } from "@heroui/react";
+import FilterListIcon from "@mui/icons-material/FilterList";
 import SearchIcon from "@mui/icons-material/Search";
 import { useCookies } from "next-client-cookies";
-import { Button, useDisclosure } from "@heroui/react";
+import { usePathname } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { useDebouncedCallback } from "use-debounce";
 
-export default function Search(props: any) {
-  const searchParams = useSearchParams();
-  const cookies = useCookies();
-  const [selectedTerm, setSelectedTerm]: any = useState([]);
+import { clearFilters, useFilterParams } from "@/components/Filters";
 
-  const [search, setSearch]: any = useState();
+/** The URL param each page searches on, and the cookie the server falls back to when it's absent. */
+const SEARCHES: Record<string, { param: string; cookie?: string }> = {
+  "/": { param: "query", cookie: "searchTermCookie" },
+  "/profs": { param: "prof" },
+};
+
+export default function Search({ filters }: { filters?: ReactNode }) {
   const pathname = usePathname();
-  const { replace } = useRouter();
-
-  const params = useMemo(
-    () => new URLSearchParams(searchParams),
-    [searchParams]
-  );
-
+  const cookies = useCookies();
+  const { params, update } = useFilterParams();
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
+  const { param, cookie } = SEARCHES[pathname] ?? SEARCHES["/"];
+  const current = params.get(param) ?? (cookie && cookies.get(cookie)) ?? "";
+  const [value, setValue] = useState(current);
+  const [synced, setSynced] = useState(current);
 
-  const handleSearch = useDebouncedCallback((term: string) => {
-    //const filtered_term = term.replace(/[^a-zA-Z0-9: ]+/gi, "");
-    //const include_colons = term.replace(/[^a-zA-Z0-9: ]+/gi, "");
-    const filtered_term = term;
-
-    if (term) {
-      //decodeURIComponent;
-      if (pathname === "/") {
-        params.set("query", filtered_term);
-        cookies.set("searchTermCookie", filtered_term);
-      }
-      if (pathname === "/profs") {
-        params.set("prof", filtered_term);
-        cookies.set("profCookie", filtered_term);
-      }
-    } else {
-      if (pathname === "/") {
-        params.delete("query");
-        cookies.set("searchTermCookie", "");
-      }
-      if (pathname === "/profs") {
-        params.delete("prof");
-        cookies.remove("profCookie");
-      }
-    }
-    replace(`${pathname}?${params.toString()}`);
-  }, 200);
-
-  const firstLoad = async () => {
-    if (pathname === "/") {
-      let termCookie = cookies.get("termCookie");
-      if (!termCookie) {
-        //cookies.set("termCookie", "S2025");
-        //params.set("term", "S2025");
-        replace(`${pathname}?${params.toString()}`);
-        setSelectedTerm(searchParams.get("term")?.toString().split(","));
-      } else {
-        let searchTermCookie = cookies.get("searchTermCookie");
-        if (searchTermCookie) {
-          params.set("query", searchTermCookie);
-        }
-        params.set("term", termCookie);
-        await window;
-        replace(`${pathname}?${params.toString()}`);
-        //setSelectedTerm(searchParams.get("term")?.toString().split(","));
-        setSearch(searchTermCookie);
-      }
-    }
-    if (pathname === "/profs") {
-      if (searchParams.get("query")?.toString()) {
-        params.delete("query");
-      }
-      let profCookie = cookies.get("profCookie");
-      if (!profCookie) {
-        setSearch("");
-        //params.set("prof", "S2025");
-        //replace(`${pathname}?${params.toString()}`);
-        //setSelectedProf(searchParams.get("prof")?.toString().split(","));
-      } else {
-        params.set("prof", profCookie);
-        replace(`${pathname}?${params.toString()}`);
-        //setSelectedProf(searchParams.get("prof")?.toString().split(","));
-        setSearch(profCookie);
-      }
-    }
-  };
-
-  function resetFilters() {
-    params.delete("dotw");
-    params.delete("stime");
-    params.delete("dist");
-    replace(`${pathname}?${params.toString()}`);
+  // Follow URL changes made elsewhere (the other Search instance, back/forward).
+  if (current !== synced) {
+    setSynced(current);
+    setValue(current);
   }
 
-  useEffect(() => {
-    // Update the document title using the browser API
-    firstLoad();
-  }, []);
+  const search = useDebouncedCallback((text: string) => {
+    if (cookie) cookies.set(cookie, text);
+    update((next) => (text ? next.set(param, text) : next.delete(param)));
+  }, 200);
 
   return (
-    <div className="w-full" key={"search"}>
+    <div className="w-full">
       <Input
-        size={"lg"}
+        size="lg"
         className="text-[18px]"
+        placeholder="Search"
+        value={value}
+        onValueChange={(text) => {
+          setValue(text);
+          search(text);
+        }}
         endContent={
           <>
-            <div className="bg-default/60 lg:hidden flex w-12 col-span-1 h-12 justify-center -mr-1  cursor-pointer hover:opacity-85">
-              <FilterListIcon
-                color="inherit"
-                className="align-middle mt-auto mb-auto flex text-black dark:text-white"
+            {filters ? (
+              <button
+                type="button"
+                aria-label="Filters"
+                className="col-span-1 -mr-1 flex h-12 w-12 cursor-pointer items-center justify-center bg-default/60 text-black hover:opacity-85 dark:text-white lg:hidden"
                 onClick={onOpen}
-              />
-
-              <Drawer
-                isOpen={isOpen}
-                onOpenChange={onOpenChange}
-                placement={"bottom"}
-                hideCloseButton
-                size="3xl"
               >
-                <DrawerContent>
-                  {(onClose: any) => (
-                    <>
-                      <DrawerHeader className="flex flex-col gap-1">
-                        Filter
-                      </DrawerHeader>
-                      <DrawerBody>{props.filters}</DrawerBody>
-                      <DrawerFooter>
-                        <Button
-                          onPress={resetFilters}
-                          color="danger"
-                          variant="flat"
-                        >
-                          Reset
-                        </Button>
-                        <Button
-                          color="primary"
-                          variant="flat"
-                          onPress={onClose}
-                        >
-                          Filter
-                        </Button>
-                      </DrawerFooter>
-                    </>
-                  )}
-                </DrawerContent>
-              </Drawer>
-            </div>
-
-            <div className="bg-default/60 w-12 col-span-1 flex h-12 justify-center rounded-e-xl cursor-pointer hover:opacity-85">
-              <SearchIcon className="align-middle mt-auto mb-auto flex text-black dark:text-white" />
+                <FilterListIcon color="inherit" />
+              </button>
+            ) : null}
+            <div className="col-span-1 flex h-12 w-12 items-center justify-center rounded-e-xl bg-default/60 text-black dark:text-white">
+              <SearchIcon />
             </div>
           </>
         }
-        placeholder={"Search"}
-        //placeholder="Search"
-        onValueChange={setSearch}
-        value={search}
         classNames={{
           label: "text-black/50 dark:text-white/90",
           input: [
@@ -177,7 +81,7 @@ export default function Search(props: any) {
             "text-black/90 dark:text-white/90",
             "placeholder:text-foreground dark:placeholder:text-white/60",
           ],
-          innerWrapper: "bg-transparent, pl-4",
+          innerWrapper: "bg-transparent pl-4",
           inputWrapper: [
             "shadow-xl",
             "bg-light_foreground",
@@ -190,8 +94,40 @@ export default function Search(props: any) {
             "px-0",
           ],
         }}
-        onChange={(e) => handleSearch(e.target.value)}
       />
+
+      {filters ? (
+        <Drawer
+          hideCloseButton
+          isOpen={isOpen}
+          placement="bottom"
+          size="3xl"
+          onOpenChange={onOpenChange}
+        >
+          <DrawerContent>
+            {(onClose) => (
+              <>
+                <DrawerHeader className="flex flex-col gap-1">
+                  Filter
+                </DrawerHeader>
+                <DrawerBody>{filters}</DrawerBody>
+                <DrawerFooter>
+                  <Button
+                    color="danger"
+                    variant="flat"
+                    onPress={() => update(clearFilters)}
+                  >
+                    Reset
+                  </Button>
+                  <Button color="primary" variant="flat" onPress={onClose}>
+                    Filter
+                  </Button>
+                </DrawerFooter>
+              </>
+            )}
+          </DrawerContent>
+        </Drawer>
+      ) : null}
     </div>
   );
 }
