@@ -37,7 +37,7 @@ services:
         - "traefik.enable=true"
         - "traefik.docker.network=traefik"
         - "traefik.http.routers.planner.entrypoints=https"
-        - "traefik.http.routers.planner.rule=Host(`plan.sccs.swarthmore.edu`) && !PathPrefix(`/pgadmin`)"
+        - "traefik.http.routers.planner.rule=Host(`plan.sccs.swarthmore.edu`)"
         - "traefik.http.routers.planner.tls=true"
         - "traefik.http.routers.planner.tls.certresolver=letsEncrypt"
         - "traefik.http.services.planner.loadbalancer.server.port=3000"
@@ -89,34 +89,21 @@ services:
       retries: 5
       start_period: 30s
 
+  # Internal only: no published port or Traefik router.
   planner-pgadmin:
     image: dpage/pgadmin4
     container_name: planner-pgadmin
     restart: always
-    ports:
-      - 8888:8888
     env_file:
       - .env
-    environment:
-      SCRIPT_NAME: /pgadmin
     deploy:
       placement:
         constraints:
           - node.role == manager
-
-      labels:
-        - "traefik.enable=true"
-        - "traefik.docker.network=traefik"
-        - "traefik.http.routers.planner_pgadmin.entrypoints=https"
-        - "traefik.http.routers.planner_pgadmin.rule=Host(`plan.sccs.swarthmore.edu`) && PathPrefix(`/pgadmin`)"
-        - "traefik.http.routers.planner_pgadmin.tls=true"
-        - "traefik.http.routers.planner_pgadmin.tls.certresolver=letsEncrypt"
-        - "traefik.http.services.planner_pgadmin.loadbalancer.server.port=8888"
     depends_on:
       - planner-db
     networks:
       - internal
-      - traefik
     volumes:
       - planner-pgadmindata:/var/lib/pgadmin
 
