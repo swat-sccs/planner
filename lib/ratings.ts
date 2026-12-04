@@ -20,3 +20,7 @@ export const ratingSchema = z.object({
 });
 
 export type RatingInput = z.infer<typeof ratingSchema>;
+
+/** HeroUI color for a 1-5 star score. */
+export const ratingColor = (score: number | null) =>
+  (score ?? 0) >= 4 ? "success" : (score ?? 0) >= 3 ? "warning" : "danger";
