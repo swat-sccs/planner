@@ -1,0 +1,55 @@
+import type { EventInput } from "@fullcalendar/core";
+
+import { generateColorFromName } from "@/components/primitives";
+import { decodeHtml, formatTime } from "@/lib/format";
+
+export const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+
+export type Weekday = (typeof WEEKDAYS)[number];
+
+const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+
+/** "0930" -> "9:30 AM" */
+export const clockTime = (time: string) => (time ? clock.format(new Date(`1970-01-01T${formatTime(time)}Z`)) : "");
+
+export type ScheduledCourse = {
+  courseTitle: string;
+  subject: string;
+  courseNumber: string;
+  instructor: { displayName: string };
+  facultyMeet: {
+    meetingTimes: Record<Weekday, boolean> & { beginTime: string; endTime: string; building: string; room: string };
+  };
+};
+
+/** FullCalendar events for the weekly view; courses without a meeting time are skipped. */
+export function toCalendarEvents(courses: ScheduledCourse[]): EventInput[] {
+  return courses.flatMap(({ courseTitle, subject, courseNumber, instructor, facultyMeet: { meetingTimes: m } }) =>
+    m.beginTime
+      ? {
+          title: decodeHtml(courseTitle),
+          daysOfWeek: WEEKDAYS.flatMap((day, i) => (m[day] ? [i] : [])),
+          startTime: formatTime(m.beginTime),
+          endTime: formatTime(m.endTime),
+          color: "transparent",
+          textColor: "white",
+          classNames: "font-sans",
+          extendedProps: {
+            subject,
+            courseNumber,
+            instructor: decodeHtml(instructor.displayName),
+            room: `${m.building} ${m.room}`.trim(),
+            daColor: generateColorFromName(subject),
+          },
+        }
+      : [],
+  );
+}
+
+/** The visible calendar range: 09:00–17:00, widened to fit every event. */
+export function calendarBounds(events: EventInput[]) {
+  const times = events.flatMap(({ startTime, endTime }) => [String(startTime), String(endTime)]).sort();
+  const [first = "09:00", last = "17:00"] = [times[0], times.at(-1)];
+
+  return { start: first < "09:00" ? first : "09:00", end: last > "17:00" ? last : "17:00" };
+}
