@@ -1,97 +1,57 @@
-"use client";
-import {
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Chip,
-  Divider,
-} from "@heroui/react";
+import { Card, CardBody, CardFooter, CardHeader } from "@heroui/react";
 import Star from "@mui/icons-material/Star";
-import StarRating from "@mui/material/Rating";
+import MuiRating from "@mui/material/Rating";
+import { notFound } from "next/navigation";
 
-import Image from "next/image";
+import { getProf, getProfRatings } from "@/actions/ratings";
+import { decodeHtml } from "@/lib/format";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Faculty, Rating } from "@prisma/client";
-import { getProfs, getNumRatings, getProfsByUid } from "app/actions/getProfs";
-import { getRatings } from "app/actions/getRatings";
+const Stars = ({ value }: { value: number | null }) => (
+  <MuiRating
+    className="ml-5"
+    value={value}
+    readOnly
+    emptyIcon={
+      <Star fontSize="inherit" style={{ opacity: 0.8, color: "grey" }} />
+    }
+  />
+);
 
-export default function Page({
+export default async function ProfRatingsPage({
   params,
 }: {
   params: Promise<{ profuid: string }>;
 }) {
-  const [ratings, setRatings] = useState<Rating[]>([]);
-  const [profInfo, setProfInfo] = useState<Faculty | null>();
-
-  const getData = useCallback(async () => {
-    const slug = decodeURIComponent((await params).profuid);
-    const theratings = await getRatings(slug);
-    const theProfInfo = await getProfsByUid(slug);
-    setRatings(theratings);
-    setProfInfo(theProfInfo);
-  }, []);
-
-  useEffect(() => {
-    getData();
-  }, [getData]);
+  const uid = decodeURIComponent((await params).profuid);
+  const [prof, ratings] = await Promise.all([
+    getProf(uid),
+    getProfRatings(uid),
+  ]);
+  if (!prof) notFound();
 
   return (
-    <div className="px-2 mt-4">
-      <div className="text-xl mb-5 font-bold">{profInfo?.displayName}</div>
-      <div className="gap-3 flex-col grid lg:grid-cols-2  mt-5 px-3 overflow-y-scroll max-h-[80vh]">
-        {ratings?.map((rating: Rating) => (
-          <Card key={rating.id} className="p-2 dark:bg-light_foreground ">
-            <CardHeader className="font-semibold w-full">
-              <div className="grid grid-cols-2 w-full ">
-                <div>
-                  {" "}
+    <div className="mt-4 px-2">
+      <h1 className="mb-5 text-xl font-bold">{decodeHtml(prof.displayName)}</h1>
+      <div className="mt-5 grid max-h-[80vh] gap-3 overflow-y-scroll px-3 lg:grid-cols-2">
+        {ratings.map((rating) => (
+          <Card key={rating.id} className="p-2 dark:bg-light_foreground">
+            <CardHeader className="font-semibold">
+              <div className="grid w-full grid-cols-2">
+                <span>
                   {rating.courseSubject} {rating.courseNumber}
-                </div>
-
-                <div className="justify-self-end">{rating.grade}</div>
+                </span>
+                <span className="justify-self-end">{rating.grade}</span>
               </div>
             </CardHeader>
-
             <CardBody>
-              <div>Overall: </div>
-              <StarRating
-                className="ml-5"
-                name="overall Rating"
-                value={rating.overallRating}
-                precision={1}
-                readOnly
-                emptyIcon={
-                  <Star
-                    style={{ opacity: 0.8, color: "grey" }}
-                    fontSize="inherit"
-                  />
-                }
-              />
-
-              <div>Difficulty: </div>
-              <StarRating
-                className="ml-5"
-                name="overall Rating"
-                value={rating.difficulty}
-                precision={1}
-                readOnly
-                emptyIcon={
-                  <Star
-                    style={{ opacity: 0.8, color: "grey" }}
-                    fontSize="inherit"
-                  />
-                }
-              />
-              <div className="mt-10">{rating.review}</div>
+              <div>Overall:</div>
+              <Stars value={rating.overallRating} />
+              <div>Difficulty:</div>
+              <Stars value={rating.difficulty} />
+              <p className="mt-10">{rating.review}</p>
             </CardBody>
             <CardFooter>
-              <div>
-                {rating.termTaken} {rating.yearTaken}
-              </div>
+              {rating.termTaken} {rating.yearTaken}
             </CardFooter>
           </Card>
         ))}

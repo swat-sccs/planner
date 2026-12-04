@@ -29,6 +29,10 @@ const publicRating = {
   createdAt: true,
 } as const;
 
+export async function getProfRatings(profUid: string) {
+  return prisma.rating.findMany({ where: { profUid }, select: publicRating, orderBy: { createdAt: "desc" } });
+}
+
 export async function getMyRatings() {
   const user = await getUser();
 
@@ -54,6 +58,38 @@ export async function getProfCourses(facultyId: number) {
     select: { id: true, subject: true, courseNumber: true, courseTitle: true },
     orderBy: [{ subject: "asc" }, { courseNumber: "asc" }],
   });
+}
+
+/** Professors with at least one rating, optionally filtered by name. */
+export async function searchProfs(query = "") {
+  const stats = await prisma.rating.groupBy({
+    by: ["profUid"],
+    where: { profUid: { not: null }, overallRating: { not: null } },
+    _count: { _all: true },
+    _avg: { overallRating: true },
+  });
+  const byUid = new Map(stats.map((s) => [s.profUid, s]));
+  const profs = await prisma.faculty.findMany({
+    where: {
+      uid: { in: [...byUid.keys()].filter((uid) => uid !== null) },
+      AND: (z.string().max(100).parse(query).match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => ({
+        displayName: { contains: word, mode: "insensitive" as const },
+      })),
+    },
+    distinct: ["displayName"],
+    select: { id: true, uid: true, displayName: true, courses: { distinct: ["subject"], select: { subject: true } } },
+    orderBy: { displayName: "asc" },
+  });
+
+  return profs.map((prof) => ({
+    ...prof,
+    avgRating: byUid.get(prof.uid)?._avg.overallRating ?? null,
+    numRatings: byUid.get(prof.uid)?._count._all ?? 0,
+  }));
+}
+
+export async function getProf(uid: string) {
+  return prisma.faculty.findUnique({ where: { uid }, select: { id: true, uid: true, displayName: true, avgRating: true } });
 }
 
 export async function submitRating(courseId: number, facultyId: number, input: RatingInput) {
