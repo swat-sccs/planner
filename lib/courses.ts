@@ -1,0 +1,157 @@
+import "server-only";
+import { Prisma } from "@prisma/client";
+import { unstable_cache } from "next/cache";
+
+import { sortTerms, toList } from "@/lib/format";
+import prisma from "@/lib/prisma";
+import { WEEKDAYS, type Weekday } from "@/lib/schedule";
+
+export const PAGE_SIZE = 20;
+
+export const courseSelect = {
+  id: true,
+  year: true,
+  subject: true,
+  courseNumber: true,
+  courseTitle: true,
+  creditHours: true,
+  seatsAvailable: true,
+  instructor: { select: { displayName: true, avgRating: true } },
+  sectionAttributes: { select: { code: true } },
+  facultyMeet: {
+    select: {
+      meetingTimes: {
+        select: {
+          ...Object.fromEntries(WEEKDAYS.map((day) => [day, true])),
+          beginTime: true,
+          endTime: true,
+          building: true,
+          buildingDescription: true,
+          room: true,
+        } as Record<Weekday, true> & Prisma.MeetingTimeSelect,
+      },
+    },
+  },
+} satisfies Prisma.CourseSelect;
+
+export type CourseCardData = Prisma.CourseGetPayload<{ select: typeof courseSelect }>;
+
+export type CourseFilters = {
+  query?: string;
+  term?: string;
+  days?: string[];
+  times?: string[];
+  distributions?: string[];
+};
+
+export type CoursePage = { courses: CourseCardData[]; nextCursor: number | null; total?: number };
+
+/** Free-text words, safe for both ILIKE and to_tsquery. */
+const words = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+
+const insensitive = (value: string) => ({ contains: value, mode: Prisma.QueryMode.insensitive });
+
+const keywordFilters: Record<string, (value: string) => Prisma.CourseWhereInput> = {
+  dist: (value) => ({ sectionAttributes: { some: { code: insensitive(value) } } }),
+  dep: (value) => ({ subject: insensitive(value) }),
+  prof: (value) => ({ instructor: { displayName: insensitive(value) } }),
+};
+
+function courseQuery({ query = "", term, days = [], times = [], distributions = [] }: CourseFilters) {
+  const and: Prisma.CourseWhereInput[] = [];
+  const text = query.replace(/\b(dist|dep|prof):(\S+)/gi, (_, key: string, value: string) => {
+    and.push(keywordFilters[key.toLowerCase()](value));
+    return " ";
+  });
+  const terms = words(text);
+
+  // Every word must match at least one field, so "cpsc 021" and "intro computer" narrow results.
+  for (const word of terms) {
+    and.push({
+      OR: [
+        { courseTitle: insensitive(word) },
+        { subject: insensitive(word) },
+        { courseNumber: insensitive(word) },
+        { sectionAttributes: { some: { code: insensitive(word) } } },
+        { instructor: { displayName: insensitive(word) } },
+      ],
+    });
+  }
+  if (distributions.length) and.push({ sectionAttributes: { some: { code: { in: distributions } } } });
+  if (times.length) and.push({ facultyMeet: { meetingTimes: { beginTime: { in: times } } } });
+
+  const meetingDays = WEEKDAYS.filter((day) => days.includes(day));
+  if (meetingDays.length) {
+    and.push({ facultyMeet: { meetingTimes: Object.fromEntries(meetingDays.map((day) => [day, true])) } });
+  }
+
+  const where: Prisma.CourseWhereInput = { isShown: true, ...(term && { year: term }), AND: and };
+  const orderBy: Prisma.CourseOrderByWithRelationInput[] = [{ id: "asc" }];
+  if (terms.length) {
+    orderBy.unshift({
+      _relevance: { fields: ["courseTitle", "subject", "courseNumber"], search: terms.join(" | "), sort: "desc" },
+    });
+  }
+
+  return { where, orderBy };
+}
+
+export async function findCourses(filters: CourseFilters, cursor?: number | null): Promise<CoursePage> {
+  const { where, orderBy } = courseQuery(filters);
+  const [rows, total] = await Promise.all([
+    prisma.course.findMany({
+      where,
+      orderBy,
+      select: courseSelect,
+      take: PAGE_SIZE + 1,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+    }),
+    cursor ? undefined : prisma.course.count({ where }),
+  ]);
+  const courses = rows.slice(0, PAGE_SIZE);
+
+  return { courses, nextCursor: rows.length > PAGE_SIZE ? courses[courses.length - 1].id : null, total };
+}
+
+const first = (value?: string | string[]) => (Array.isArray(value) ? value[0] : value);
+
+/** Reads the planner filters from page search params, falling back to the remembered query/term. */
+export const parseFilters = (
+  params: Record<string, string | string[] | undefined>,
+  fallback: { query?: string; term: string },
+): Required<CourseFilters> => ({
+  query: first(params.query) ?? fallback.query ?? "",
+  term: first(params.term) || fallback.term,
+  days: toList(params.dotw),
+  times: toList(params.stime),
+  distributions: toList(params.dist),
+});
+
+/** Filter dropdown options; they only change when the weekly scraper runs. */
+export const getFilterOptions = unstable_cache(
+  async () => {
+    const [years, startTimes, distributions] = await Promise.all([
+      prisma.course.findMany({ distinct: ["year"], select: { year: true } }),
+      prisma.meetingTime.findMany({
+        distinct: ["beginTime"],
+        select: { beginTime: true },
+        where: { beginTime: { not: "" } },
+        orderBy: { beginTime: "asc" },
+      }),
+      prisma.sectionAttribute.findMany({
+        distinct: ["code"],
+        select: { code: true },
+        where: { code: { not: "" } },
+        orderBy: { code: "asc" },
+      }),
+    ]);
+
+    return {
+      terms: sortTerms(years.map(({ year }) => year)),
+      startTimes: startTimes.map(({ beginTime }) => beginTime),
+      distributions: distributions.map(({ code }) => code),
+    };
+  },
+  ["course-filter-options"],
+  { revalidate: 3600 },
+);
