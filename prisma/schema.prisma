@@ -44,6 +44,8 @@ model CoursePlan {
   year    String
   User    User?    @relation(fields: [userId], references: [id])
   courses Course[] @relation("CourseToCoursePlan")
+
+  @@index([userId])
 }
 
 model Course {
@@ -73,6 +75,8 @@ model Course {
 
   @@index([subject, courseNumber], map: "subj_course")
   @@index([year, isShown])
+  @@index([facultyId])
+  @@index([facultyMeetId])
 }
 
 model Faculty {
@@ -94,6 +98,8 @@ model MeetingsFaculty {
   year                  String
   courses               Course[]
   meetingTimes          MeetingTime @relation(fields: [meetingTimeID], references: [id])
+
+  @@index([meetingTimeID])
 }
 
 model MeetingTime {
@@ -131,6 +137,7 @@ model sectionAttribute {
   Course                Course @relation(fields: [courseId], references: [id])
 
   @@index([code])
+  @@index([courseId])
 }
 
 model Rating {
@@ -153,4 +160,7 @@ model Rating {
   updatedAt       DateTime @updatedAt
   userId          Int
   User            User?    @relation(fields: [userId], references: [id])
+
+  @@index([profUid])
+  @@index([userId])
 }
