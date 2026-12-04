@@ -22,6 +22,12 @@ export const getUser = cache(async () => {
   return user?.id ? findOrCreateUser(user) : null;
 });
 
+export async function requireUser() {
+  const user = await getUser();
+  if (!user) throw new Error("Unauthorized");
+  return user;
+}
+
 /** Records at most one visit per user per UTC day. */
 export async function recordDailyActivity(user: Session["user"]) {
   const { id: userId } = await findOrCreateUser(user);

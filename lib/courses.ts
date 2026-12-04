@@ -1,10 +1,12 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
+import { cache } from "react";
 
 import { sortTerms, toList } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import { WEEKDAYS, type Weekday } from "@/lib/schedule";
+import { getUser } from "@/lib/user";
 
 export const PAGE_SIZE = 20;
 
@@ -155,3 +157,22 @@ export const getFilterOptions = unstable_cache(
   ["course-filter-options"],
   { revalidate: 3600 },
 );
+
+export const planSelect = {
+  id: true,
+  name: true,
+  year: true,
+  courses: { select: courseSelect, orderBy: { id: "asc" } },
+} satisfies Prisma.CoursePlanSelect;
+
+export type PlanData = Prisma.CoursePlanGetPayload<{ select: typeof planSelect }>;
+
+/** The signed-in user's plans and the one they last selected (falls back to their first plan). */
+export const getPlans = cache(async () => {
+  const user = await getUser();
+  const plans = user
+    ? await prisma.coursePlan.findMany({ where: { userId: user.id }, select: planSelect, orderBy: { id: "asc" } })
+    : [];
+
+  return { plans, selected: plans.find(({ id }) => String(id) === user?.lastSelectedPlan) ?? plans[0] ?? null };
+});
