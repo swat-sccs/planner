@@ -29,6 +29,16 @@ export async function getCourseDetails(id: number) {
   });
 }
 
+/** The term's courses that appear in the most plans. */
+export async function getPopularCourses(term: string, take: number) {
+  return prisma.course.findMany({
+    where: { year: term, CoursePlan: { some: {} } },
+    select: { id: true, subject: true, courseNumber: true, courseTitle: true, _count: { select: { CoursePlan: true } } },
+    orderBy: { CoursePlan: { _count: "desc" } },
+    take: z.number().int().min(1).max(50).parse(take),
+  });
+}
+
 /** All scraped terms, newest first. */
 export async function getTerms() {
   return (await getFilterOptions()).terms;
