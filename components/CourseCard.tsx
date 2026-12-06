@@ -9,6 +9,7 @@ import {
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ErrorIcon from "@mui/icons-material/Error";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 
 import { generateColorFromName } from "@/components/primitives";
 import type { CourseCardData } from "@/lib/courses";
@@ -37,11 +38,14 @@ const ratingColor = (rating: number | null) =>
 export default function CourseCard({
   course,
   added,
+  conflict,
   onAdd,
   onOpen,
 }: {
   course: CourseCardData;
   added: boolean;
+  /** A course in the selected plan that meets at the same time. */
+  conflict?: Pick<CourseCardData, "subject" | "courseNumber">;
   onAdd: (course: CourseCardData) => void;
   onOpen: (course: CourseCardData) => void;
 }) {
@@ -189,14 +193,22 @@ export default function CourseCard({
             <CheckCircleOutlineIcon fontSize="small" />
           </div>
         ) : (
-          <Button
-            aria-label={`Add ${decodeHtml(course.courseTitle)} to plan`}
-            className="relative z-10 ml-auto w-[45%] rounded-md bg-slate-700 p-1 text-white hover:opacity-85 sm:w-[20%]"
-            startContent={<AddCircleOutlineIcon fontSize="small" />}
-            onPress={() => onAdd(course)}
-          >
-            Add to Plan
-          </Button>
+          <>
+            {conflict ? (
+              <div className="flex items-center gap-1 text-sm font-medium text-warning-600 dark:text-warning">
+                <WarningAmberRoundedIcon fontSize="small" />
+                Overlaps {conflict.subject} {conflict.courseNumber} in your plan
+              </div>
+            ) : null}
+            <Button
+              aria-label={`Add ${decodeHtml(course.courseTitle)} to plan`}
+              className="relative z-10 ml-auto w-[45%] rounded-md bg-slate-700 p-1 text-white hover:opacity-85 sm:w-[20%]"
+              startContent={<AddCircleOutlineIcon fontSize="small" />}
+              onPress={() => onAdd(course)}
+            >
+              Add to Plan
+            </Button>
+          </>
         )}
       </CardFooter>
     </Card>

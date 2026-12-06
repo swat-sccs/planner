@@ -53,3 +53,21 @@ export function calendarBounds(events: EventInput[]) {
 
   return { start: first < "09:00" ? first : "09:00", end: last > "17:00" ? last : "17:00" };
 }
+
+type Meeting = Record<Weekday, boolean> & { beginTime: string; endTime: string };
+type Timed = { id: number; facultyMeet: { meetingTimes: Meeting } };
+
+/** The first course in `others` whose meeting overlaps `course`'s on a shared day ("HHMM" times compare as strings). */
+export function findTimeConflict<T extends Timed>(course: Timed, others: T[]) {
+  const a = course.facultyMeet.meetingTimes;
+  if (!a.beginTime || !a.endTime) return undefined;
+
+  return others.find(({ id, facultyMeet: { meetingTimes: b } }) =>
+    id !== course.id &&
+    b.beginTime &&
+    b.endTime &&
+    WEEKDAYS.some((day) => a[day] && b[day]) &&
+    a.beginTime < b.endTime &&
+    b.beginTime < a.endTime,
+  );
+}

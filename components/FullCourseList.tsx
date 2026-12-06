@@ -23,6 +23,7 @@ import { clearFilters, useFilterParams } from "@/components/Filters";
 import type { Planner } from "@/components/wrappers/CoursePlanContext";
 import type { CourseCardData, CourseFilters, CoursePage } from "@/lib/courses";
 import { termLabel } from "@/lib/format";
+import { findTimeConflict } from "@/lib/schedule";
 
 function ClearFiltersButton(props: ButtonProps) {
   const { update } = useFilterParams();
@@ -59,7 +60,8 @@ export default function FullCourseList({
   });
 
   const total = page.total ?? courses.length;
-  const added = new Set(planner.selected?.courses.map(({ id }) => id));
+  const planned = planner.selected?.courses ?? [];
+  const added = new Set(planned.map(({ id }) => id));
   const { query, term, days, times, distributions } = filters;
   const activeFilters = days.length + times.length + distributions.length;
 
@@ -133,6 +135,11 @@ export default function FullCourseList({
                 <CourseCard
                   key={course.id}
                   added={added.has(course.id)}
+                  conflict={
+                    added.has(course.id)
+                      ? undefined
+                      : findTimeConflict(course, planned)
+                  }
                   course={course}
                   onAdd={planner.addCourse}
                   onOpen={openDetails}
