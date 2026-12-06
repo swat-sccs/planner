@@ -70,6 +70,17 @@ export default function Calendar({
     const events = toCalendarEvents(courses);
     return { events, ...calendarBounds(events) };
   }, [courses]);
+  // toCalendarEvents skips courses without a meeting time; say so rather than dropping them silently.
+  const unscheduled = courses.filter(
+    ({ facultyMeet }) => !facultyMeet.meetingTimes.beginTime
+  ).length;
+  const emptyMessage = !planId
+    ? "Create a plan and add courses to see your weekly schedule."
+    : courses.length === 0
+      ? "Courses you add to this plan will appear here."
+      : events.length === 0
+        ? "None of this plan's courses have a scheduled meeting time."
+        : null;
   const weekends = events.some(({ daysOfWeek }) =>
     daysOfWeek?.some((day: number) => day === 0 || day === 6)
   );
@@ -88,6 +99,21 @@ export default function Calendar({
               </div>
             ) : null}
 
+            {emptyMessage ? (
+              <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
+                <p className="max-w-xs rounded-xl border border-default-200 bg-background/90 px-4 py-3 text-center text-sm font-medium text-default-600 shadow-sm backdrop-blur">
+                  {emptyMessage}
+                </p>
+              </div>
+            ) : null}
+            {unscheduled > 0 && events.length > 0 ? (
+              <p className="absolute bottom-2 left-3 z-10 rounded-full bg-background/90 px-3 py-1 text-xs text-default-500 shadow-sm">
+                {unscheduled}{" "}
+                {unscheduled === 1 ? "course has" : "courses have"} no set
+                meeting time and {unscheduled === 1 ? "isn't" : "aren't"} shown
+              </p>
+            ) : null}
+
             <FullCalendar
               expandRows
               allDaySlot={false}
@@ -102,6 +128,7 @@ export default function Calendar({
               }}
               height="100%"
               initialView={view}
+              noEventsContent={() => null}
               nowIndicator
               plugins={[timeGridPlugin, listPlugin]}
               stickyHeaderDates
