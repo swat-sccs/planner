@@ -43,3 +43,27 @@ export async function getPopularCourses(term: string, take: number) {
 export async function getTerms() {
   return (await getFilterOptions()).terms;
 }
+
+/** Sections linked to a course (e.g. its labs, or a lab's lecture), from the scraper's comma-separated CRNs. */
+export async function getLinkedSections(courseId: number) {
+  const course = await prisma.course.findUnique({
+    where: { id: z.number().int().positive().parse(courseId) },
+    select: { year: true, linkedSections: true },
+  });
+  const crns = course?.linkedSections?.split(",").map((crn) => crn.trim()).filter(Boolean) ?? [];
+  if (!course || !crns.length) return [];
+
+  return prisma.course.findMany({
+    where: { year: course.year, isShown: true, courseReferenceNumber: { in: crns.slice(0, 50) } },
+    select: {
+      id: true,
+      subject: true,
+      courseNumber: true,
+      courseTitle: true,
+      scheduleTypeDescription: true,
+      seatsAvailable: true,
+      facultyMeet: { select: { meetingTimes: true } },
+    },
+    orderBy: [{ courseNumber: "asc" }, { id: "asc" }],
+  });
+}
