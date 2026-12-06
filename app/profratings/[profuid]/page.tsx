@@ -17,12 +17,22 @@ const Stars = ({ value }: { value: number | null }) => (
   />
 );
 
+const safeDecode = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return "";
+  }
+};
+
 export default async function ProfRatingsPage({
   params,
 }: {
   params: Promise<{ profuid: string }>;
 }) {
-  const uid = decodeURIComponent((await params).profuid);
+  const uid = safeDecode((await params).profuid);
+  if (!uid || uid.length > 100) notFound();
+
   const [prof, ratings] = await Promise.all([
     getProf(uid),
     getProfRatings(uid),

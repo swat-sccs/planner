@@ -9,10 +9,18 @@ import { getUser, requireUser } from "@/lib/user";
 
 const id = z.number().int().positive();
 const planName = z.string().trim().min(1).max(100);
+const MAX_PLANS = 50;
 
 // Every write is scoped to the caller (a plan they don't own is a P2025 "not found")
 // and refreshes the page in the same response, so optimistic UI swaps straight to server state.
 const owned = async (planId: number) => ({ id: id.parse(planId), userId: (await requireUser()).id });
+
+/** Caps plans per user so a script can't create rows without bound. */
+async function assertCanCreatePlan(userId: number) {
+  if ((await prisma.coursePlan.count({ where: { userId } })) >= MAX_PLANS) {
+    throw new Error(`A user can have at most ${MAX_PLANS} plans`);
+  }
+}
 
 export async function selectPlan(planId: number) {
   const { id: plan, userId } = await owned(planId);
@@ -26,6 +34,7 @@ export async function selectPlan(planId: number) {
 
 export async function createPlan(name: string, term?: string) {
   const user = await requireUser();
+  await assertCanCreatePlan(user.id);
   const plan = await prisma.coursePlan.create({
     data: {
       name: planName.parse(name),
@@ -42,6 +51,7 @@ export async function createPlan(name: string, term?: string) {
 
 export async function duplicatePlan(planId: number, name?: string) {
   const where = await owned(planId);
+  await assertCanCreatePlan(where.userId);
   const source = await prisma.coursePlan.findUniqueOrThrow({
     where,
     select: { name: true, year: true, courses: { select: { id: true } } },

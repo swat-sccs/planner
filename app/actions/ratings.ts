@@ -9,6 +9,7 @@ import { refreshAvgRating } from "@/lib/ratingStats";
 import { getUser, requireUser } from "@/lib/user";
 
 const id = z.number().int().positive();
+const uid = z.string().min(1).max(100);
 
 /** What anyone may see of a rating: never who wrote it. */
 const publicRating = {
@@ -30,7 +31,11 @@ const publicRating = {
 } as const;
 
 export async function getProfRatings(profUid: string) {
-  return prisma.rating.findMany({ where: { profUid }, select: publicRating, orderBy: { createdAt: "desc" } });
+  return prisma.rating.findMany({
+    where: { profUid: uid.parse(profUid) },
+    select: publicRating,
+    orderBy: { createdAt: "desc" },
+  });
 }
 
 export async function getMyRatings() {
@@ -88,8 +93,11 @@ export async function searchProfs(query = "") {
   }));
 }
 
-export async function getProf(uid: string) {
-  return prisma.faculty.findUnique({ where: { uid }, select: { id: true, uid: true, displayName: true, avgRating: true } });
+export async function getProf(profUid: string) {
+  return prisma.faculty.findUnique({
+    where: { uid: uid.parse(profUid) },
+    select: { id: true, uid: true, displayName: true, avgRating: true },
+  });
 }
 
 export async function submitRating(courseId: number, facultyId: number, input: RatingInput) {
