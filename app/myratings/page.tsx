@@ -43,15 +43,18 @@ function RatingCard({ rating, terms }: { rating: Rating; terms: string[] }) {
                   "Unknown course"}
               </p>
             </div>
+            {/* The icon is a child, not startContent: Chip clones startContent, which
+                doesn't survive the server-to-client boundary and broke hydration. */}
             <Chip
+              aria-label={`Overall rating ${rating.overallRating ?? "not given"}`}
               color={ratingColor(rating.overallRating)}
               size="sm"
-              startContent={
-                <StarRoundedIcon className="ml-0.5" fontSize="small" />
-              }
               variant="flat"
             >
-              <span className="font-bold">{rating.overallRating ?? "—"}</span>
+              <span className="flex items-center gap-0.5 font-bold">
+                <StarRoundedIcon aria-hidden fontSize="inherit" />
+                {rating.overallRating ?? "—"}
+              </span>
             </Chip>
           </div>
         </div>
