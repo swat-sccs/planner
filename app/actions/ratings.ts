@@ -46,9 +46,13 @@ export async function getMyRatings() {
     : [];
 }
 
+/** Placeholder instructor the scraper uses for sections without a professor. */
+const TBA_UID = "TBA";
+
 /** Professors for the rating form, one entry per name. */
 export async function getRatableProfs() {
   return prisma.faculty.findMany({
+    where: { uid: { not: TBA_UID } },
     distinct: ["displayName"],
     select: { id: true, displayName: true, avgRating: true },
     orderBy: { displayName: "asc" },
@@ -76,7 +80,7 @@ export async function searchProfs(query = "") {
   const byUid = new Map(stats.map((s) => [s.profUid, s]));
   const profs = await prisma.faculty.findMany({
     where: {
-      uid: { in: [...byUid.keys()].filter((uid) => uid !== null) },
+      uid: { in: [...byUid.keys()].filter((uid): uid is string => uid !== null && uid !== TBA_UID) },
       AND: (z.string().max(100).parse(query).match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => ({
         displayName: { contains: word, mode: "insensitive" as const },
       })),
