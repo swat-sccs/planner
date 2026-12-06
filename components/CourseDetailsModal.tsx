@@ -16,12 +16,14 @@ import {
   ModalHeader,
 } from "@heroui/react";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import { useSession } from "next-auth/react";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 
-import { getCourseDetails } from "@/actions/courses";
+import { getCourseDetails, getLinkedSections } from "@/actions/courses";
 import { addCourse, getPlanOptions } from "@/actions/plans";
 import { announceCourseAdded } from "@/lib/courseAddedEvent";
 import { decodeHtml, termLabel } from "@/lib/format";
@@ -35,6 +37,7 @@ type CourseSummary = {
 };
 type CourseDetails = NonNullable<Awaited<ReturnType<typeof getCourseDetails>>>;
 type PlanOption = Awaited<ReturnType<typeof getPlanOptions>>[number];
+type LinkedSection = Awaited<ReturnType<typeof getLinkedSections>>[number];
 
 /** Scraped descriptions are HTML; render them as text. */
 const plainText = (html: string) =>
@@ -92,14 +95,24 @@ function renderDescription(description: string) {
   return output;
 }
 
-function Meeting({
-  meeting: m,
-}: {
-  meeting: CourseDetails["facultyMeet"]["meetingTimes"];
-}) {
+type MeetingTimes = CourseDetails["facultyMeet"]["meetingTimes"];
+
+/** "Mon, Wed · 9:30 AM – 10:20 AM" */
+function meetingSummary(m: MeetingTimes) {
   const days = WEEKDAYS.filter((day) => m[day])
     .map((day) => day[0].toUpperCase() + day.slice(1, 3))
     .join(", ");
+
+  return {
+    days,
+    time: m.beginTime
+      ? `${clockTime(m.beginTime)} – ${clockTime(m.endTime)}`
+      : "",
+  };
+}
+
+function Meeting({ meeting: m }: { meeting: MeetingTimes }) {
+  const { days, time } = meetingSummary(m);
 
   return (
     <div className="shrink-0 rounded-xl border border-default-200 p-4">
@@ -108,15 +121,74 @@ function Meeting({
       </div>
       <div className="mt-2 font-semibold">
         {days || "Schedule unavailable"}
-        {m.beginTime
-          ? ` · ${clockTime(m.beginTime)} – ${clockTime(m.endTime)}`
-          : ""}
+        {time ? ` · ${time}` : ""}
       </div>
       <div className="mt-1 text-sm text-default-500">
         {m.buildingDescription || "Location TBA"}
         {m.room ? ` ${m.room}` : ""}
       </div>
     </div>
+  );
+}
+
+function LinkedSections({
+  sections,
+  onOpen,
+}: {
+  sections: LinkedSection[];
+  onOpen: (section: LinkedSection) => void;
+}) {
+  return (
+    <section className="shrink-0">
+      <h3 className="font-bold">Linked sections</h3>
+      <p className="text-xs text-default-500">
+        Register for one of these alongside this section.
+      </p>
+      <ul className="mt-2 flex max-h-40 flex-col gap-2 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent">
+        {sections.map((section) => {
+          const { days, time } = meetingSummary(
+            section.facultyMeet.meetingTimes
+          );
+
+          return (
+            <li key={section.id}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-xl border border-default-200 px-3 py-2 text-left transition-colors hover:bg-default-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                onClick={() => onOpen(section)}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">
+                    {section.subject} {section.courseNumber}
+                    {section.scheduleTypeDescription
+                      ? ` · ${section.scheduleTypeDescription}`
+                      : ""}
+                  </span>
+                  <span className="block truncate text-xs text-default-500">
+                    {[days, time].filter(Boolean).join(" · ") ||
+                      "Schedule unavailable"}
+                  </span>
+                </span>
+                <Chip
+                  color={section.seatsAvailable > 0 ? "default" : "danger"}
+                  size="sm"
+                  variant="flat"
+                >
+                  {section.seatsAvailable > 0
+                    ? `${section.seatsAvailable} seats`
+                    : "Full"}
+                </Chip>
+                <ChevronRightRoundedIcon
+                  aria-hidden
+                  className="text-default-400"
+                  fontSize="small"
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -132,14 +204,20 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 function Details({
   course,
   onClose,
+  onOpenLinked,
+  onBack,
 }: {
   course: CourseSummary;
   onClose: () => void;
+  onOpenLinked: (section: CourseSummary) => void;
+  /** Set when this section was opened from another one's linked sections. */
+  onBack?: { label: string; go: () => void };
 }) {
   const signedIn = useSession().status === "authenticated";
   // undefined while loading, null if the course couldn't be loaded.
   const [details, setDetails] = useState<CourseDetails | null>();
   const [plans, setPlans] = useState<PlanOption[]>();
+  const [linked, setLinked] = useState<LinkedSection[]>([]);
   const [addedTo, setAddedTo] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [adding, startAdding] = useTransition();
@@ -148,10 +226,12 @@ function Details({
     Promise.all([
       getCourseDetails(course.id),
       signedIn ? getPlanOptions() : [],
+      getLinkedSections(course.id).catch(() => []),
     ]).then(
-      ([details, plans]) => {
+      ([details, plans, linked]) => {
         setDetails(details);
         setPlans(plans);
+        setLinked(linked);
       },
       () => setDetails(null)
     );
@@ -181,6 +261,17 @@ function Details({
   return (
     <>
       <ModalHeader className="flex shrink-0 flex-col gap-1 border-b border-default-200 px-6 py-5">
+        {onBack ? (
+          <Button
+            className="-ml-2 mb-1 w-fit"
+            size="sm"
+            startContent={<ArrowBackRoundedIcon fontSize="small" />}
+            variant="light"
+            onPress={onBack.go}
+          >
+            Back to {onBack.label}
+          </Button>
+        ) : null}
         <span className="text-xl font-bold tracking-tight">
           {decodeHtml(course.courseTitle) || "Course details"}
         </span>
@@ -210,6 +301,10 @@ function Details({
             </div>
 
             <Meeting meeting={details.facultyMeet.meetingTimes} />
+
+            {linked.length > 0 ? (
+              <LinkedSections sections={linked} onOpen={onOpenLinked} />
+            ) : null}
 
             {details.sectionAttributes.length > 0 ? (
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -300,6 +395,16 @@ export default function CourseDetailsModal({
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }) {
+  // Linked sections opened from this course, most recent last; reset when a different course is opened.
+  const [trail, setTrail] = useState<CourseSummary[]>([]);
+  const [openedFor, setOpenedFor] = useState(course);
+  if (openedFor !== course) {
+    setOpenedFor(course);
+    setTrail([]);
+  }
+  const current = trail.at(-1) ?? course;
+  const previous = trail.length > 1 ? trail.at(-2) : course;
+
   return (
     <Modal
       classNames={{
@@ -316,11 +421,22 @@ export default function CourseDetailsModal({
     >
       <ModalContent>
         {(onClose) =>
-          course ? (
+          current ? (
             <Details
-              key={course.id}
-              course={course}
+              key={current.id}
+              course={current}
               onClose={onClose}
+              onOpenLinked={(section) =>
+                setTrail((sections) => [...sections, section])
+              }
+              onBack={
+                trail.length > 0 && previous
+                  ? {
+                      label: `${previous.subject} ${previous.courseNumber}`,
+                      go: () => setTrail((sections) => sections.slice(0, -1)),
+                    }
+                  : undefined
+              }
             />
           ) : null
         }
