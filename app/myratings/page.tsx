@@ -5,6 +5,7 @@ import StarRoundedIcon from "@mui/icons-material/StarRounded";
 
 import { getTerms } from "@/actions/courses";
 import { getMyRatings } from "@/actions/ratings";
+import DeleteRatingButton from "@/components/DeleteRatingButton";
 import EditModal from "@/components/EditModal";
 import LinkButton from "@/components/LinkButton";
 import { decodeHtml } from "@/lib/format";
@@ -83,7 +84,10 @@ function RatingCard({ rating, terms }: { rating: Rating; terms: string[] }) {
             {[rating.termTaken, rating.yearTaken].filter(Boolean).join(" ") ||
               "Semester not listed"}
           </span>
-          <EditModal rating={rating} terms={terms} />
+          <div className="flex items-center gap-1">
+            <DeleteRatingButton ratingId={rating.id} />
+            <EditModal rating={rating} terms={terms} />
+          </div>
         </div>
       </CardBody>
     </Card>
@@ -104,7 +108,7 @@ export default async function MyRatingsPage() {
             My ratings
           </h1>
           <p className="mt-1 text-sm text-default-500">
-            Revisit and update the professor reviews you have shared.
+            Revisit, update or delete the professor reviews you have shared.
           </p>
         </div>
 
