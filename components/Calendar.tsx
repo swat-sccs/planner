@@ -28,7 +28,7 @@ function dayHeader({ date }: DayHeaderContentArg) {
 }
 
 function eventContent({ event, timeText }: EventContentArg) {
-  const { courseNumber, daColor, instructor, room, subject } =
+  const { courseNumber, daColor, instructor, room, sectionLabel, subject } =
     event.extendedProps;
 
   return (
@@ -46,11 +46,18 @@ function eventContent({ event, timeText }: EventContentArg) {
           </>
         ) : null}
       </div>
-      <div className="mt-1 truncate text-[13px] font-semibold leading-tight tracking-[-0.01em]">
+      <div className="mt-1 flex min-w-0 items-center gap-1 text-[13px] font-semibold leading-tight tracking-[-0.01em]">
         <span className="font-bold">
           {subject} {courseNumber}
         </span>
-        <span className="font-normal text-white/90"> — {event.title}</span>
+        <span className="min-w-0 truncate font-normal text-white/90">
+          — {event.title}
+        </span>
+        {sectionLabel ? (
+          <span className="shrink-0 rounded bg-white/20 px-1 py-0.5 text-[10px] font-semibold text-white">
+            {sectionLabel}
+          </span>
+        ) : null}
       </div>
       <div className="mt-1 truncate text-[11px] leading-tight text-white/75">
         {instructor}

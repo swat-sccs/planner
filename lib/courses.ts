@@ -12,6 +12,7 @@ export const PAGE_SIZE = 20;
 
 export const courseSelect = {
   id: true,
+  courseReferenceNumber: true,
   year: true,
   subject: true,
   courseNumber: true,
