@@ -22,6 +22,7 @@ import {
   Textarea,
   useDisclosure,
 } from "@heroui/react";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import Class from "@mui/icons-material/Class";
 import Person from "@mui/icons-material/Person";
 import RateReviewRoundedIcon from "@mui/icons-material/RateReviewRounded";
@@ -39,6 +40,7 @@ import {
   StarInput,
   useRatingDraft,
 } from "@/components/RatingFields";
+import LinkButton from "@/components/LinkButton";
 import { decodeHtml, termLabel } from "@/lib/format";
 import { GRADES } from "@/lib/ratings";
 
@@ -65,7 +67,8 @@ export default function RatingForm({
   const [prof, setProf] = useState<string | number | null>(initialProf ?? null);
   const [course, setCourse] = useState<string | number | null>(null);
   const [courses, setCourses] = useState(initialCourses);
-  const [status, setStatus] = useState<"success" | "error">();
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string>();
   const [isPending, startTransition] = useTransition();
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
   const { draft, showErrors, update, reset, validate, isInvalid } =
@@ -78,45 +81,74 @@ export default function RatingForm({
     if (key !== null) setCourses(await getProfCourses(Number(key)));
   }
 
-  function notify(result: "success" | "error") {
-    setStatus(result);
-    setTimeout(() => setStatus(undefined), 5000);
-  }
-
   function submit() {
     const data = validate();
     if (!data || !prof || !course) return;
 
+    setError(undefined);
     startTransition(async () => {
       try {
-        await submitRating(Number(course), Number(prof), data);
+        const result = await submitRating(Number(course), Number(prof), data);
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
         reset(emptyDraft);
         setProf(null);
         setCourse(null);
         setCourses(undefined);
-        notify("success");
+        setSubmitted(true);
       } catch {
-        notify("error");
+        setError("Your rating could not be submitted. Please try again.");
       }
     });
   }
 
+  if (submitted) {
+    return (
+      <Card className="border border-default-200 bg-content1/80 shadow-sm">
+        <CardBody
+          aria-live="polite"
+          className="grid min-h-80 place-items-center px-6 py-10 text-center"
+          role="status"
+        >
+          <div className="max-w-md">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-success/10 text-success">
+              <CheckCircleRoundedIcon fontSize="large" />
+            </div>
+            <h2 className="mt-4 text-xl font-bold text-foreground">
+              Thanks, your rating was submitted
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-default-500">
+              It now counts toward the professor&apos;s rating. You can edit it
+              any time from My Ratings.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <LinkButton href="/myratings" variant="flat">
+                View my ratings
+              </LinkButton>
+              <Button className={submitClass} onPress={() => setSubmitted(false)}>
+                Rate another course
+              </Button>
+            </div>
+          </div>
+        </CardBody>
+      </Card>
+    );
+  }
+
   return (
     <>
-      <div className="fixed right-4 top-24 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
+      {error ? (
         <Alert
-          isVisible={status === "success"}
-          color="success"
-          title="Rating submitted"
-          description="Thanks for sharing your experience."
-        />
-        <Alert
-          isVisible={status === "error"}
+          className="shrink-0"
           color="danger"
-          title="Submission failed"
-          description="Your rating could not be submitted. Please try again."
+          description={error}
+          isClosable
+          title="Rating not submitted"
+          onClose={() => setError(undefined)}
         />
-      </div>
+      ) : null}
 
       <Card className="flex min-h-0 flex-1 overflow-hidden border border-default-200 bg-content1/80 shadow-sm">
         <CardHeader className="shrink-0 border-b border-default-200 px-5 py-3 sm:px-6">

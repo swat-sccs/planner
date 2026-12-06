@@ -99,6 +99,21 @@ export async function submitRating(courseId: number, facultyId: number, input: R
     prisma.course.findUniqueOrThrow({ where: { id: id.parse(courseId) } }),
     prisma.faculty.findUniqueOrThrow({ where: { id: id.parse(facultyId) } }),
   ]);
+  if (course.facultyId !== prof.id) {
+    return { ok: false as const, error: "That course isn't taught by this professor." };
+  }
+
+  // One rating per student for each course and professor; later changes go through "Edit rating".
+  const existing = await prisma.rating.findFirst({
+    where: { userId: user.id, profUid: prof.uid, courseSubject: course.subject, courseNumber: course.courseNumber },
+    select: { id: true },
+  });
+  if (existing) {
+    return {
+      ok: false as const,
+      error: "You have already rated this course with this professor. You can edit that rating from My Ratings.",
+    };
+  }
 
   await prisma.rating.create({
     data: {
@@ -113,6 +128,8 @@ export async function submitRating(courseId: number, facultyId: number, input: R
     },
   });
   await refreshAvgRating(prof.uid);
+  revalidatePath("/myratings");
+  return { ok: true as const };
 }
 
 export async function updateRating(ratingId: number, input: RatingInput) {
