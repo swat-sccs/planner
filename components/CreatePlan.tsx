@@ -35,40 +35,53 @@ import { decodeHtml } from "@/lib/format";
 function PlannedCourse({
   course,
   highlightTerm,
+  onHighlight,
   onRemove,
 }: {
   course: CourseCardData;
   highlightTerm: boolean;
+  onHighlight: (courseReferenceNumber: string | null) => void;
   onRemove: () => void;
 }) {
   const title = decodeHtml(course.courseTitle);
 
   return (
-    <Card
-      aria-label={title}
-      className="min-h-16 max-h-16 rounded-sm bg-light_foreground drop-shadow-lg duration-500 ease-in-out hover:transition-all md:hover:translate-y-0.5 md:hover:drop-shadow-none"
-      shadow="sm"
+    <div
+      onMouseEnter={() => onHighlight(course.courseReferenceNumber)}
+      onMouseLeave={() => onHighlight(null)}
+      onFocusCapture={() => onHighlight(course.courseReferenceNumber)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          onHighlight(null);
+        }
+      }}
     >
-      <div
-        className={`absolute left-0 top-0 h-full w-2 rounded-full ${generateColorFromName(course.subject)}`}
-      />
-      <CardHeader className="justify-between">
-        <div className="ml-2 truncate lg:text-base">
-          {course.subject} {course.courseNumber} -{" "}
-          <span className={highlightTerm ? "font-bold text-red-500" : ""}>
-            {course.year[0] + course.year.slice(3)}
-          </span>
-          <div className="text-tiny">{title}</div>
-        </div>
-        <Button
-          isIconOnly
-          aria-label={`Remove ${title} from plan`}
-          size="sm"
-          startContent={<HighlightOffIcon />}
-          onPress={onRemove}
+      <Card
+        aria-label={title}
+        className="min-h-16 max-h-16 rounded-sm bg-light_foreground drop-shadow-lg duration-500 ease-in-out hover:transition-all md:hover:translate-y-0.5 md:hover:drop-shadow-none"
+        shadow="sm"
+      >
+        <div
+          className={`absolute left-0 top-0 h-full w-2 rounded-full ${generateColorFromName(course.subject)}`}
         />
-      </CardHeader>
-    </Card>
+        <CardHeader className="justify-between">
+          <div className="ml-2 truncate lg:text-base">
+            {course.subject} {course.courseNumber} -{" "}
+            <span className={highlightTerm ? "font-bold text-red-500" : ""}>
+              {course.year[0] + course.year.slice(3)}
+            </span>
+            <div className="text-tiny">{title}</div>
+          </div>
+          <Button
+            isIconOnly
+            aria-label={`Remove ${title} from plan`}
+            size="sm"
+            startContent={<HighlightOffIcon />}
+            onPress={onRemove}
+          />
+        </CardHeader>
+      </Card>
+    </div>
   );
 }
 
@@ -106,9 +119,11 @@ function SignInPrompt() {
 export default function CreatePlan({
   planner,
   newPlanInput,
+  onHighlightCourse,
 }: {
   planner: Planner;
   newPlanInput: RefObject<HTMLInputElement | null>;
+  onHighlightCourse: (courseReferenceNumber: string | null) => void;
 }) {
   const { plans, selected } = planner;
   const header = useRef<HTMLDivElement>(null);
@@ -348,6 +363,7 @@ export default function CreatePlan({
                       key={course.id}
                       course={course}
                       highlightTerm={mixedTerms}
+                      onHighlight={onHighlightCourse}
                       onRemove={() =>
                         selected && planner.removeCourse(selected.id, course.id)
                       }

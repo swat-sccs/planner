@@ -26,38 +26,65 @@ export type ScheduledCourse = {
 /** FullCalendar events for the weekly view; courses without a meeting time are skipped. */
 export function toCalendarEvents(courses: ScheduledCourse[]): EventInput[] {
   const scheduled = courses.filter(({ facultyMeet }) => facultyMeet.meetingTimes.beginTime);
-  const titleCounts = new Map<string, number>();
-  for (const { courseTitle } of scheduled) {
-    const title = decodeHtml(courseTitle).trim().toLowerCase();
-    titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
+  const coursesByTitle = new Map<string, ScheduledCourse[]>();
+  for (const course of scheduled) {
+    const title = decodeHtml(course.courseTitle).trim().toLowerCase();
+    const sameTitleCourses = coursesByTitle.get(title);
+    if (sameTitleCourses) sameTitleCourses.push(course);
+    else coursesByTitle.set(title, [course]);
   }
 
-  const titleIndexes = new Map<string, number>();
-  return scheduled.map(({ courseReferenceNumber, courseTitle, subject, courseNumber, instructor, facultyMeet: { meetingTimes: m } }) => {
-    const title = decodeHtml(courseTitle);
-    const normalizedTitle = title.trim().toLowerCase();
-    const duplicateIndex = titleIndexes.get(normalizedTitle) ?? 0;
-    titleIndexes.set(normalizedTitle, duplicateIndex + 1);
-    const duplicate = (titleCounts.get(normalizedTitle) ?? 0) > 1;
+  const duplicateColors = new Map<string, string>();
+  for (const sameTitleCourses of coursesByTitle.values()) {
+    if (sameTitleCourses.length < 2) continue;
 
-    return {
-      title,
-      daysOfWeek: WEEKDAYS.flatMap((day, i) => (m[day] ? [i] : [])),
-      startTime: formatTime(m.beginTime),
-      endTime: formatTime(m.endTime),
-      color: "transparent",
-      textColor: "white",
-      classNames: "font-sans",
-      extendedProps: {
-        subject,
-        courseNumber,
-        instructor: decodeHtml(instructor.displayName),
-        room: `${m.building} ${m.room}`.trim(),
-        daColor: generateColorFromName(duplicate ? normalizedTitle : subject, duplicateIndex),
-        sectionLabel: duplicate ? `#${courseReferenceNumber}` : "",
-      },
-    };
-  });
+    const usedColors = new Set<string>();
+    const sortedCourses = [...sameTitleCourses].sort((a, b) =>
+      a.courseReferenceNumber.localeCompare(b.courseReferenceNumber),
+    );
+    for (const { courseReferenceNumber } of sortedCourses) {
+      let offset = 0;
+      let color = generateColorFromName(courseReferenceNumber, offset);
+      while (usedColors.has(color) && offset < 16) {
+        color = generateColorFromName(courseReferenceNumber, ++offset);
+      }
+      usedColors.add(color);
+      duplicateColors.set(courseReferenceNumber, color);
+    }
+  }
+
+  return scheduled.map(
+    ({
+      courseReferenceNumber,
+      courseTitle,
+      subject,
+      courseNumber,
+      instructor,
+      facultyMeet: { meetingTimes: m },
+    }) => {
+      const title = decodeHtml(courseTitle);
+
+      return {
+        id: courseReferenceNumber,
+        title,
+        daysOfWeek: WEEKDAYS.flatMap((day, i) => (m[day] ? [i] : [])),
+        startTime: formatTime(m.beginTime),
+        endTime: formatTime(m.endTime),
+        color: "transparent",
+        textColor: "white",
+        classNames: "font-sans",
+        extendedProps: {
+          subject,
+          courseNumber,
+          instructor: decodeHtml(instructor.displayName),
+          room: `${m.building} ${m.room}`.trim(),
+          daColor:
+            duplicateColors.get(courseReferenceNumber) ??
+            generateColorFromName(subject),
+        },
+      };
+    },
+  );
 }
 
 /** The visible calendar range: 09:00–17:00, widened to fit every event. */

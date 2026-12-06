@@ -2,7 +2,13 @@
 
 import { addToast } from "@heroui/react";
 import { useSession } from "next-auth/react";
-import { startTransition, useOptimistic, useRef, type RefObject } from "react";
+import {
+  startTransition,
+  useOptimistic,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import * as actions from "@/actions/plans";
 import Calendar from "@/components/Calendar";
@@ -24,6 +30,8 @@ function usePlanner(
   term?: string
 ) {
   const signedIn = useSession().status === "authenticated";
+  const [highlightedCourseReferenceNumber, setHighlightedCourseReferenceNumber] =
+    useState<string | null>(null);
   const [plans, updatePlans] = useOptimistic(
     serverPlans,
     (current, update: (plans: PlanData[]) => PlanData[]) => update(current)
@@ -66,6 +74,8 @@ function usePlanner(
     plans,
     selected,
     signedIn,
+    highlightedCourseReferenceNumber,
+    highlightCourse: setHighlightedCourseReferenceNumber,
     select: (planId: number) =>
       run(
         () => actions.selectPlan(planId),
@@ -165,11 +175,18 @@ export default function CoursePlanContext({
       ) : (
         <Calendar
           courses={planner.selected?.courses ?? []}
+          highlightedCourseReferenceNumber={
+            planner.highlightedCourseReferenceNumber
+          }
           planId={planner.selected?.id}
         />
       )}
       <div className="col-span-12 min-h-0 lg:col-span-3">
-        <CreatePlan planner={planner} newPlanInput={newPlanInput} />
+        <CreatePlan
+          planner={planner}
+          newPlanInput={newPlanInput}
+          onHighlightCourse={planner.highlightCourse}
+        />
       </div>
     </>
   );
