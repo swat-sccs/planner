@@ -12,7 +12,7 @@ import ErrorIcon from "@mui/icons-material/Error";
 
 import { generateColorFromName } from "@/components/primitives";
 import type { CourseCardData } from "@/lib/courses";
-import { decodeHtml } from "@/lib/format";
+import { decodeHtml, termLabel } from "@/lib/format";
 import { WEEKDAYS, clockTime, type Weekday } from "@/lib/schedule";
 
 const DAYS: Record<Weekday, [label: string, color: string]> = {
@@ -48,24 +48,30 @@ export default function CourseCard({
   const { instructor, sectionAttributes } = course;
   const meeting = course.facultyMeet.meetingTimes;
   const color = generateColorFromName(course.subject);
+  const meetingDays = WEEKDAYS.filter((day) => meeting[day]);
 
   return (
     <Card
       as="article"
       isHoverable
-      isPressable
       className="min-h-32 w-[98%] rounded-md bg-light_foreground drop-shadow-lg duration-500 ease-in-out hover:transition-all md:hover:translate-y-0.5 md:hover:drop-shadow-none"
       shadow="sm"
-      onPress={() => onOpen(course)}
     >
       <div className={`absolute left-0 top-0 z-50 h-full w-2 ${color}`} />
       <CardHeader className="pl-6">
         <div className="flex w-full flex-row items-center justify-between">
           <div className="flex flex-col">
-            <h1 className="text-left text-md font-bold lg:text-2xl">
-              {decodeHtml(course.courseTitle)}
-            </h1>
-            <h2 className="flex text-left text-sm lg:text-lg">
+            <h2 className="text-left text-md font-bold lg:text-2xl">
+              {/* Stretched over the whole card, so clicking anywhere opens the details. */}
+              <button
+                type="button"
+                className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:z-0 after:rounded-md after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-primary"
+                onClick={() => onOpen(course)}
+              >
+                {decodeHtml(course.courseTitle)}
+              </button>
+            </h2>
+            <div className="flex text-left text-sm lg:text-lg">
               {course.subject} {course.courseNumber} | {course.creditHours}{" "}
               credit(s)
               {sectionAttributes.length > 0 ? (
@@ -78,10 +84,15 @@ export default function CourseCard({
                   ))}
                 </div>
               ) : null}
-            </h2>
+            </div>
           </div>
           <div className="relative h-14 rounded-md lg:h-20">
-            <Chip size="md" variant="flat" className={`text-white ${color}`}>
+            <Chip
+              size="md"
+              variant="flat"
+              className={`text-white ${color}`}
+              aria-label={termLabel(course.year)}
+            >
               {course.year[0] + course.year.slice(3)}
             </Chip>
           </div>
@@ -110,19 +121,26 @@ export default function CourseCard({
                 </p>
               )}
             </div>
-            <div className="mt-4 flex flex-row gap-2">
-              {WEEKDAYS.filter((day) => meeting[day]).map((day) => (
-                <div
-                  key={day}
-                  className="flex h-6 w-6 items-center justify-center rounded-md lg:h-8 lg:w-8"
-                  style={{ backgroundColor: DAYS[day][1] }}
-                >
-                  <p className="text-sm font-bold text-white lg:text-base">
-                    {DAYS[day][0]}
-                  </p>
-                </div>
-              ))}
-            </div>
+            {meetingDays.length > 0 ? (
+              <div
+                aria-label={`Meets ${meetingDays.map((day) => day[0].toUpperCase() + day.slice(1)).join(", ")}`}
+                className="mt-4 flex flex-row gap-2"
+                role="img"
+              >
+                {meetingDays.map((day) => (
+                  <div
+                    key={day}
+                    aria-hidden
+                    className="flex h-6 w-6 items-center justify-center rounded-md lg:h-8 lg:w-8"
+                    style={{ backgroundColor: DAYS[day][1] }}
+                  >
+                    <span className="text-sm font-bold text-white lg:text-base">
+                      {DAYS[day][0]}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-col justify-center">
@@ -134,7 +152,13 @@ export default function CourseCard({
                 </div>
               </div>
               <div
+                aria-label={
+                  instructor.avgRating === null
+                    ? "Instructor not yet rated"
+                    : `Instructor rating ${instructor.avgRating.toFixed(1)} out of 5`
+                }
                 className={`flex h-16 w-16 items-center justify-center rounded-md ${ratingColor(instructor.avgRating)}`}
+                role="img"
               >
                 <div className="text-3xl font-black text-white">
                   {instructor.avgRating?.toFixed(1) ?? "–"}
@@ -160,13 +184,14 @@ export default function CourseCard({
 
       <CardFooter>
         {added ? (
-          <div className="h-5 w-full text-green-600 opacity-70 dark:text-green-400">
+          <div className="flex h-5 w-full items-center gap-1 text-green-600 opacity-70 dark:text-green-400">
             Added to Plan
             <CheckCircleOutlineIcon fontSize="small" />
           </div>
         ) : (
           <Button
-            className="ml-auto w-[45%] rounded-md bg-slate-700 p-1 text-white hover:opacity-85 sm:w-[20%]"
+            aria-label={`Add ${decodeHtml(course.courseTitle)} to plan`}
+            className="relative z-10 ml-auto w-[45%] rounded-md bg-slate-700 p-1 text-white hover:opacity-85 sm:w-[20%]"
             startContent={<AddCircleOutlineIcon fontSize="small" />}
             onPress={() => onAdd(course)}
           >
