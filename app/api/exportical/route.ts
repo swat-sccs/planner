@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { decodeHtml } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import { WEEKDAYS } from "@/lib/schedule";
+import { normalizeDate } from "@/lib/semesterDates";
 import { getUser } from "@/lib/user";
 
 const ICAL_DAYS = [
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
   const planId = Number(params.get("id"));
   const start = parseDay(params.get("start"));
   const end = parseDay(params.get("end"));
+  const [semesterStart, semesterEnd] = [params.get("start") ?? "", params.get("end") ?? ""];
   const user = await getUser();
 
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -40,18 +42,26 @@ export async function GET(request: NextRequest) {
   });
   if (!plan) return NextResponse.json({ error: "Plan not found" }, { status: 404 });
 
-  const calendar = ical({ name: plan.name, method: ICalCalendarMethod.REQUEST });
-  // Event times are written as New York wall-clock times built from local Date fields,
-  // while UNTIL is serialized in UTC: 05:00Z the next day is just past midnight in New York.
-  const until = new Date(Date.UTC(end[0], end[1], end[2] + 1, 5));
+  // PUBLISH: a read-only calendar to import, not a meeting invitation (REQUEST needs an organizer).
+  const calendar = ical({ name: plan.name, method: ICalCalendarMethod.PUBLISH });
 
   for (const { courseTitle, subject, courseNumber, facultyMeet: { meetingTimes: m } } of plan.courses) {
     const days = WEEKDAYS.flatMap((day, i) => (m[day] ? [i] : []));
     if (!m.beginTime || !m.endTime || !days.length) continue;
 
-    const first = new Date(...start);
+    // Half-semester courses meet for part of the term: narrow to their own dates when they overlap the export range.
+    const meetsFrom = normalizeDate(m.startDate);
+    const meetsUntil = normalizeDate(m.endDate);
+    const overlaps = meetsFrom && meetsUntil && meetsFrom <= semesterEnd && meetsUntil >= semesterStart;
+    const from = parseDay(overlaps && meetsFrom > semesterStart ? meetsFrom : semesterStart) ?? start;
+    const to = parseDay(overlaps && meetsUntil < semesterEnd ? meetsUntil : semesterEnd) ?? end;
+
+    const first = new Date(...from);
     first.setDate(first.getDate() + Math.min(...days.map((day) => (day - first.getDay() + 7) % 7)));
     const at = (time: string) => new Date(first.getFullYear(), first.getMonth(), first.getDate(), +time.slice(0, 2), +time.slice(2));
+    // Event times are written as New York wall-clock times built from local Date fields,
+    // while UNTIL is serialized in UTC: 05:00Z the next day is just past midnight in New York.
+    const until = new Date(Date.UTC(to[0], to[1], to[2] + 1, 5));
 
     calendar
       .createEvent({

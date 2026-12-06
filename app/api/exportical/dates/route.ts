@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
       userId: user.id,
     },
     select: {
+      year: true,
       courses: {
         select: {
           year: true,
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
   }
 
   const suggestion = await getSemesterDateSuggestion({
-    fallbackTerm: request.cookies.get("termCookie")?.value,
+    planTerm: coursePlan.year,
     courseTerms: coursePlan.courses.map(({ year }) => year),
     meetingDates: coursePlan.courses.map(({ facultyMeet }) => ({
       startDate: facultyMeet.meetingTimes.startDate,
