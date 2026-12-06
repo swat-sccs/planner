@@ -143,3 +143,14 @@ export async function updateRating(ratingId: number, input: RatingInput) {
   await refreshAvgRating(profUid);
   revalidatePath("/myratings");
 }
+
+export async function deleteRating(ratingId: number) {
+  const user = await requireUser();
+  const { profUid } = await prisma.rating.delete({
+    where: { id: id.parse(ratingId), userId: user.id },
+    select: { profUid: true },
+  });
+
+  await refreshAvgRating(profUid);
+  revalidatePath("/myratings");
+}
