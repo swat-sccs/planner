@@ -114,7 +114,8 @@ function isDateInSemester(date: string, semester: TargetSemester) {
   );
 }
 
-function normalizeDate(value: string) {
+/** Normalizes scraped dates ("01/20/2026" or ISO) to "2026-01-20". */
+export function normalizeDate(value: string) {
   if (!value) return null;
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
@@ -199,45 +200,32 @@ async function readCalendarSemester(semester: TargetSemester) {
   }
 }
 
+/** Semester dates for a plan: its courses' term (or the plan's own term), otherwise today's semester. */
 export async function getSemesterDateSuggestion({
-  fallbackTerm,
+  planTerm,
   courseTerms,
   meetingDates,
   now = new Date(),
 }: {
-  fallbackTerm?: string;
+  planTerm?: string;
   courseTerms: string[];
   meetingDates: MeetingDateRange[];
   now?: Date;
 }) {
-  const dateBasedSemester = currentSemester(now);
-  const selectedCourseSemester =
-    parseTerm(fallbackTerm || "") || mostCommonCourseSemester(courseTerms);
-  const dateBasedCalendar = await readCalendarSemester(dateBasedSemester);
-  const shouldUseCourseSelection = Boolean(
-    (!dateBasedCalendar.start || !dateBasedCalendar.end) &&
-      selectedCourseSemester &&
-      selectedCourseSemester.code !== dateBasedSemester.code
-  );
-  const semester = shouldUseCourseSelection
-    ? selectedCourseSemester!
-    : dateBasedSemester;
-  const calendar = shouldUseCourseSelection
-    ? await readCalendarSemester(semester)
-    : dateBasedCalendar;
+  const planSemester =
+    mostCommonCourseSemester(courseTerms) ?? parseTerm(planTerm ?? "");
+  const semester = planSemester ?? currentSemester(now);
+  const calendar = await readCalendarSemester(semester);
   const fallback = meetingDateFallback(meetingDates, semester);
-
-  const startDate = calendar.start?.date || fallback.startDate;
-  const endDate = calendar.end?.date || fallback.endDate;
 
   return {
     semester: semester.label,
     semesterCode: semester.code,
-    semesterSource: shouldUseCourseSelection
+    semesterSource: planSemester
       ? ("course-selection" as const)
       : ("current-date" as const),
-    startDate,
-    endDate,
+    startDate: calendar.start?.date || fallback.startDate,
+    endDate: calendar.end?.date || fallback.endDate,
     startSource: calendar.start
       ? "college-calendar"
       : fallback.startDate

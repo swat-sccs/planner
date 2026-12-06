@@ -170,7 +170,7 @@ export default function CalendarExportButton({ planId }: { planId: number }) {
                           <p className="text-xs text-default-500">
                             {suggestion.semesterSource === "current-date"
                               ? "Chosen from today’s date"
-                              : "Using your selected course semester"}
+                              : "Based on the courses in this plan"}
                           </p>
                         </div>
                         <Link
