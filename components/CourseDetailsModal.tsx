@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  addToast,
   Button,
   Chip,
   CircularProgress,
@@ -19,6 +20,7 @@ import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import { useSession } from "next-auth/react";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
@@ -237,6 +239,23 @@ function Details({
     );
   }, [course.id, signedIn]);
 
+  const crn = details?.courseReferenceNumber?.trim();
+
+  async function copyCrn() {
+    if (!crn) return;
+
+    try {
+      await navigator.clipboard.writeText(crn);
+      addToast({ title: "CRN copied", color: "success" });
+    } catch {
+      addToast({
+        title: "Couldn't copy the CRN",
+        description: "Select the number to copy it manually.",
+        color: "danger",
+      });
+    }
+  }
+
   function addTo(plan: PlanOption) {
     setFailed(false);
     startAdding(async () => {
@@ -299,6 +318,20 @@ function Details({
               <Stat label="Seats available">{details.seatsAvailable}</Stat>
               <Stat label="Semester">{termLabel(details.year)}</Stat>
             </div>
+
+            {crn ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <span className="select-text text-sm font-medium">CRN {crn}</span>
+                <Button
+                  size="sm"
+                  startContent={<ContentCopyRoundedIcon fontSize="small" />}
+                  variant="flat"
+                  onPress={copyCrn}
+                >
+                  Copy CRN
+                </Button>
+              </div>
+            ) : null}
 
             <Meeting meeting={details.facultyMeet.meetingTimes} />
 
