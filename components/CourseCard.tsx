@@ -107,23 +107,21 @@ export default function CourseCard({
         <div className="flex flex-row justify-between gap-3">
           <div className="basis-1/2 gap-4">
             <div className="w-auto max-w-64 rounded-md bg-gray-300 px-2 py-1 text-black shadow-md dark:bg-background_layer dark:text-white lg:px-3 lg:py-2">
-              {meeting.room ? (
-                <>
-                  <div className="text-sm font-semibold lg:text-lg">
-                    {meeting.buildingDescription} {meeting.room}
-                  </div>
-                  {meeting.beginTime ? (
-                    <div className="mt-1 text-sm lg:text-base">
-                      {clockTime(meeting.beginTime)} -{" "}
-                      {clockTime(meeting.endTime)}
-                    </div>
-                  ) : null}
-                </>
+              {meeting.room || meeting.beginTime ? (
+                <div className="text-sm font-semibold lg:text-lg">
+                  {meeting.buildingDescription} {meeting.room || "Room TBD"}
+                </div>
               ) : (
                 <p className="text-sm lg:text-base">
                   Contact your Professor for additional details.
                 </p>
               )}
+              {meeting.beginTime ? (
+                <div className="mt-1 text-sm lg:text-base">
+                  {clockTime(meeting.beginTime)}
+                  {meeting.endTime && ` - ${clockTime(meeting.endTime)}`}
+                </div>
+              ) : null}
             </div>
             {meetingDays.length > 0 ? (
               <div
