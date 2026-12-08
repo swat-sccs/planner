@@ -1,15 +1,15 @@
 "use client";
 
 import {
+  Button,
   Checkbox,
   CheckboxGroup,
   Chip,
   Divider,
-  Radio,
-  RadioGroup,
   Select,
   SelectItem,
 } from "@heroui/react";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import { useCookies } from "next-client-cookies";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -72,7 +72,8 @@ export default function Filters({
   const dists = toList(params.get("dist"));
   // Mirrors the server's fallback in parseFilters.
   const term = params.get("term") || cookies.get("termCookie") || terms[0];
-  const activeCount = days.length + times.length + Number(Boolean(startsAfter)) + dists.length;
+  const activeCount =
+    days.length + times.length + Number(Boolean(startsAfter)) + dists.length;
 
   const setList = (key: string) => (values: string[]) =>
     update((next) =>
@@ -163,23 +164,41 @@ export default function Filters({
               {startsAfter ? clockTime(startsAfter) : times.length || "Any"}
             </span>
           </div>
-          <RadioGroup
+          <div
             aria-label="Start time mode"
-            className="mb-2"
-            orientation="horizontal"
-            size="sm"
-            value={useCutoff ? "cutoff" : "exact"}
-            onValueChange={(mode) =>
-              update((next) => {
-                next.delete("stime");
-                if (mode === "cutoff") next.set("startsAfter", "");
-                else next.delete("startsAfter");
-              })
-            }
+            className="mb-2 flex flex-wrap gap-2"
+            role="group"
           >
-            <Radio value="exact">Exact time</Radio>
-            <Radio value="cutoff">At or after</Radio>
-          </RadioGroup>
+            {(["Exact time", "At or after"] as const).map((label) => {
+              const cutoff = label === "At or after";
+              const selected = cutoff === useCutoff;
+
+              return (
+                <Button
+                  key={label}
+                  aria-pressed={selected}
+                  color={selected ? "primary" : "default"}
+                  size="sm"
+                  startContent={
+                    selected ? (
+                      <CheckRoundedIcon aria-hidden fontSize="small" />
+                    ) : undefined
+                  }
+                  variant={selected ? "flat" : "bordered"}
+                  onPress={() => {
+                    if (selected) return;
+                    update((next) => {
+                      next.delete("stime");
+                      if (cutoff) next.set("startsAfter", "");
+                      else next.delete("startsAfter");
+                    });
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })}
+          </div>
           {useCutoff ? (
             <Select
               classNames={selectClassNames}
@@ -196,7 +215,10 @@ export default function Filters({
                 }
               }}
             >
-              {["any", ...startTimes.filter((time) => startTimePattern.test(time))].map((time) => (
+              {[
+                "any",
+                ...startTimes.filter((time) => startTimePattern.test(time)),
+              ].map((time) => (
                 <SelectItem key={time}>
                   {time === "any" ? "Any time" : clockTime(time)}
                 </SelectItem>
