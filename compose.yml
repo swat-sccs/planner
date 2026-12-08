@@ -25,7 +25,7 @@ services:
   planner-db:
     hostname: planner-db
     image: postgres:16.4-bullseye
-    restart: unless-stopped
+    restart: always
     volumes:
       - planner-dbdata:/var/lib/postgresql/data
     env_file:
