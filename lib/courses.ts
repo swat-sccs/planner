@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { sortTerms, toList } from "@/lib/format";
+import { sortTerms, startTimePattern, toList } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import { WEEKDAYS, type Weekday } from "@/lib/schedule";
 import { getUser } from "@/lib/user";
@@ -44,6 +44,7 @@ export type CourseFilters = {
   term?: string;
   days?: string[];
   times?: string[];
+  startsAfter?: string;
   distributions?: string[];
 };
 
@@ -60,7 +61,7 @@ const keywordFilters: Record<string, (value: string) => Prisma.CourseWhereInput>
   prof: (value) => ({ instructor: { displayName: insensitive(value) } }),
 };
 
-function courseQuery({ query = "", term, days = [], times = [], distributions = [] }: CourseFilters) {
+function courseQuery({ query = "", term, days = [], times = [], startsAfter, distributions = [] }: CourseFilters) {
   const and: Prisma.CourseWhereInput[] = [];
   const text = query.replace(/\b(dist|dep|prof):(\S+)/gi, (_, key: string, value: string) => {
     and.push(keywordFilters[key.toLowerCase()](value));
@@ -81,7 +82,11 @@ function courseQuery({ query = "", term, days = [], times = [], distributions = 
     });
   }
   if (distributions.length) and.push({ sectionAttributes: { some: { code: { in: distributions } } } });
-  if (times.length) and.push({ facultyMeet: { meetingTimes: { beginTime: { in: times } } } });
+  if (startsAfter) {
+    and.push({ facultyMeet: { meetingTimes: { beginTime: { gte: startsAfter } } } });
+  } else if (times.length) {
+    and.push({ facultyMeet: { meetingTimes: { beginTime: { in: times } } } });
+  }
 
   const meetingDays = WEEKDAYS.filter((day) => days.includes(day));
   if (meetingDays.length) {
@@ -122,13 +127,18 @@ const first = (value?: string | string[]) => (Array.isArray(value) ? value[0] : 
 export const parseFilters = (
   params: Record<string, string | string[] | undefined>,
   fallback: { query?: string; term: string },
-): Required<CourseFilters> => ({
-  query: first(params.query) ?? fallback.query ?? "",
-  term: first(params.term) || fallback.term,
-  days: toList(params.dotw),
-  times: toList(params.stime),
-  distributions: toList(params.dist),
-});
+): Required<CourseFilters> => {
+  const startsAfter = first(params.startsAfter) ?? "";
+
+  return {
+    query: first(params.query) ?? fallback.query ?? "",
+    term: first(params.term) || fallback.term,
+    days: toList(params.dotw),
+    times: params.startsAfter === undefined ? toList(params.stime) : [],
+    startsAfter: startTimePattern.test(startsAfter) ? startsAfter : "",
+    distributions: toList(params.dist),
+  };
+};
 
 /** Filter dropdown options; they only change when the weekly scraper runs. */
 export const getFilterOptions = unstable_cache(

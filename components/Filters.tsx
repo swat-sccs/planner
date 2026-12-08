@@ -5,6 +5,8 @@ import {
   CheckboxGroup,
   Chip,
   Divider,
+  Radio,
+  RadioGroup,
   Select,
   SelectItem,
 } from "@heroui/react";
@@ -13,7 +15,7 @@ import { useCookies } from "next-client-cookies";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic } from "react";
 
-import { termLabel, toList } from "@/lib/format";
+import { startTimePattern, termLabel, toList } from "@/lib/format";
 import { WEEKDAYS, clockTime } from "@/lib/schedule";
 
 const DAYS = WEEKDAYS.map((day) => ({
@@ -27,7 +29,7 @@ const selectClassNames = {
 };
 
 export const clearFilters = (params: URLSearchParams) =>
-  ["dotw", "stime", "dist"].forEach((key) => params.delete(key));
+  ["dotw", "stime", "startsAfter", "dist"].forEach((key) => params.delete(key));
 
 /** The page's search params, updated optimistically so controls respond before the server re-renders. */
 export function useFilterParams() {
@@ -60,11 +62,17 @@ export default function Filters({
   const cookies = useCookies();
   const { params, update } = useFilterParams();
   const days = toList(params.get("dotw"));
-  const times = toList(params.get("stime"));
+  const startsAfterParam = params.get("startsAfter");
+  const useCutoff = startsAfterParam !== null;
+  const startsAfter =
+    startsAfterParam && startTimePattern.test(startsAfterParam)
+      ? startsAfterParam
+      : "";
+  const times = useCutoff ? [] : toList(params.get("stime"));
   const dists = toList(params.get("dist"));
   // Mirrors the server's fallback in parseFilters.
   const term = params.get("term") || cookies.get("termCookie") || terms[0];
-  const activeCount = days.length + times.length + dists.length;
+  const activeCount = days.length + times.length + Number(Boolean(startsAfter)) + dists.length;
 
   const setList = (key: string) => (values: string[]) =>
     update((next) =>
@@ -152,20 +160,61 @@ export default function Filters({
               Start time
             </h3>
             <span className="text-xs text-default-400">
-              {times.length || "Any"}
+              {startsAfter ? clockTime(startsAfter) : times.length || "Any"}
             </span>
           </div>
-          <CheckboxGroup
-            className="max-h-[12vh] overflow-y-scroll pr-1 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent lg:max-h-72"
-            value={times}
-            onValueChange={setList("stime")}
+          <RadioGroup
+            aria-label="Start time mode"
+            className="mb-2"
+            orientation="horizontal"
+            size="sm"
+            value={useCutoff ? "cutoff" : "exact"}
+            onValueChange={(mode) =>
+              update((next) => {
+                next.delete("stime");
+                if (mode === "cutoff") next.set("startsAfter", "");
+                else next.delete("startsAfter");
+              })
+            }
           >
-            {startTimes.map((time) => (
-              <Checkbox color="secondary" key={time} value={time}>
-                <span className="text-sm">{clockTime(time)}</span>
-              </Checkbox>
-            ))}
-          </CheckboxGroup>
+            <Radio value="exact">Exact time</Radio>
+            <Radio value="cutoff">At or after</Radio>
+          </RadioGroup>
+          {useCutoff ? (
+            <Select
+              classNames={selectClassNames}
+              disallowEmptySelection
+              label="Earliest start"
+              selectedKeys={[startsAfter || "any"]}
+              size="sm"
+              onSelectionChange={(keys) => {
+                const value = Array.from(keys, String)[0];
+                if (value) {
+                  update((next) =>
+                    next.set("startsAfter", value === "any" ? "" : value)
+                  );
+                }
+              }}
+            >
+              {["any", ...startTimes.filter((time) => startTimePattern.test(time))].map((time) => (
+                <SelectItem key={time}>
+                  {time === "any" ? "Any time" : clockTime(time)}
+                </SelectItem>
+              ))}
+            </Select>
+          ) : (
+            <CheckboxGroup
+              className="max-h-[12vh] overflow-y-scroll pr-1 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent lg:max-h-72"
+              value={times}
+              onValueChange={setList("stime")}
+            >
+              {startTimes.map((time) => (
+                <Checkbox color="secondary" key={time} value={time}>
+                  <span className="text-sm">{clockTime(time)}</span>
+                </Checkbox>
+              ))}
+            </CheckboxGroup>
+          )}
         </section>
       </div>
     </div>

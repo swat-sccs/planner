@@ -4,6 +4,8 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 export const decodeHtml = (text = "") =>
   text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, entity: string) => ENTITIES[entity]);
 
+export const startTimePattern = /^(?:[01][0-9]|2[0-3])[0-5][0-9]$/;
+
 /** "0930" -> "09:30" */
 export const formatTime = (time = "") => `${time.slice(0, 2)}:${time.slice(2)}`;
 

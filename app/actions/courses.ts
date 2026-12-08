@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { findCourses, getFilterOptions } from "@/lib/courses";
+import { startTimePattern } from "@/lib/format";
 import prisma from "@/lib/prisma";
 
 const text = z.string().max(100);
@@ -12,6 +13,7 @@ const filtersSchema = z.object({
   term: term.optional(),
   days: z.array(text).max(7).optional(),
   times: z.array(text).max(100).optional(),
+  startsAfter: z.union([z.literal(""), z.string().regex(startTimePattern)]).optional(),
   distributions: z.array(text).max(100).optional(),
 });
 

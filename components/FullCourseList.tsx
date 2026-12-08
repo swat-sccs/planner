@@ -62,8 +62,8 @@ export default function FullCourseList({
   const total = page.total ?? courses.length;
   const planned = planner.selected?.courses ?? [];
   const added = new Set(planned.map(({ id }) => id));
-  const { query, term, days, times, distributions } = filters;
-  const activeFilters = days.length + times.length + distributions.length;
+  const { query, term, days, times, startsAfter, distributions } = filters;
+  const activeFilters = days.length + times.length + Number(Boolean(startsAfter)) + distributions.length;
 
   function loadMore() {
     if (!cursor || loading) return;
