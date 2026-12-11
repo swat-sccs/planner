@@ -27,7 +27,7 @@ services:
     image: postgres:16.4-bullseye
     restart: always
     volumes:
-      - planner-dbdata:/var/lib/postgresql/data
+      - planner-dbdata-v2:/var/lib/postgresql/data
     env_file:
       - .env
     networks:
@@ -60,9 +60,9 @@ networks:
     driver: bridge
 
 volumes:
-  planner-dbdata:
-    name: planner-dbdata
+  planner-dbdata-v2:
+    name: planner-dbdata-v2
     driver_opts:
       type: nfs
-      o: "nfsvers=4,addr=130.58.218.26,rw,nolock,soft"
-      device: ":/volumes/planner-dbdata"
+      o: "nfsvers=4,addr=130.58.218.26,rw,nolock,hard"
+      device: ":/volumes/planner-dbdata-v2"
