@@ -9,6 +9,7 @@ import {
   findCourses,
   getFilterOptions,
   getPlans,
+  getProfessorOptions,
   parseFilters,
 } from "@/lib/courses";
 
@@ -27,7 +28,12 @@ async function searchCourses(params: SearchParams, cookieStore: CookieStore) {
     term: cookieStore.get("termCookie")?.value || options.terms[0],
   });
 
-  return { options, filters, page: await findCourses(filters) };
+  const [professors, page] = await Promise.all([
+    getProfessorOptions(filters.term),
+    findCourses(filters),
+  ]);
+
+  return { options: { ...options, professors }, filters, page };
 }
 
 export default async function Page({

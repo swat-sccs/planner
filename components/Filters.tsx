@@ -15,6 +15,7 @@ import { useCookies } from "next-client-cookies";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic } from "react";
 
+import ProfessorFilter from "@/components/ProfessorFilter";
 import { startTimePattern, termLabel, toList } from "@/lib/format";
 import { WEEKDAYS, clockTime } from "@/lib/schedule";
 
@@ -29,7 +30,9 @@ const selectClassNames = {
 };
 
 export const clearFilters = (params: URLSearchParams) =>
-  ["dotw", "stime", "startsAfter", "dist"].forEach((key) => params.delete(key));
+  ["dotw", "stime", "startsAfter", "dist", "professors"].forEach((key) =>
+    params.delete(key)
+  );
 
 /** The page's search params, updated optimistically so controls respond before the server re-renders. */
 export function useFilterParams() {
@@ -54,10 +57,12 @@ export default function Filters({
   terms,
   startTimes,
   distributions,
+  professors,
 }: {
   terms: string[];
   startTimes: string[];
   distributions: string[];
+  professors: { id: string; name: string }[];
 }) {
   const cookies = useCookies();
   const { params, update } = useFilterParams();
@@ -70,10 +75,15 @@ export default function Filters({
       : "";
   const times = useCutoff ? [] : toList(params.get("stime"));
   const dists = toList(params.get("dist"));
+  const selectedProfessors = params.getAll("professors");
   // Mirrors the server's fallback in parseFilters.
   const term = params.get("term") || cookies.get("termCookie") || terms[0];
   const activeCount =
-    days.length + times.length + Number(Boolean(startsAfter)) + dists.length;
+    days.length +
+    times.length +
+    Number(Boolean(startsAfter)) +
+    dists.length +
+    selectedProfessors.length;
 
   const setList = (key: string) => (values: string[]) =>
     update((next) =>
@@ -83,11 +93,14 @@ export default function Filters({
   function setTerm(value: string) {
     if (!value) return;
     cookies.set("termCookie", value);
-    update((next) => next.set("term", value));
+    update((next) => {
+      next.set("term", value);
+      next.delete("professors");
+    });
   }
 
   return (
-    <div className="w-full">
+    <div className="w-full overflow-y-auto">
       <div className="flex flex-col gap-3 px-1 py-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -114,6 +127,18 @@ export default function Filters({
         </Select>
 
         <Divider />
+
+        <ProfessorFilter
+          key={term}
+          options={professors}
+          value={selectedProfessors}
+          onChange={(values) =>
+            update((next) => {
+              next.delete("professors");
+              values.forEach((value) => next.append("professors", value));
+            })
+          }
+        />
 
         <Select
           classNames={selectClassNames}
