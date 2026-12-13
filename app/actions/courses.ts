@@ -15,6 +15,7 @@ const filtersSchema = z.object({
   times: z.array(text).max(100).optional(),
   startsAfter: z.union([z.literal(""), z.string().regex(startTimePattern)]).optional(),
   distributions: z.array(text).max(100).optional(),
+  professors: z.array(text).max(100).optional(),
 });
 
 export async function getCourses(filters: z.input<typeof filtersSchema>, cursor: number | null) {

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { sortTerms, startTimePattern, toList } from "@/lib/format";
+import { decodeHtml, sortTerms, startTimePattern, toList } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import { WEEKDAYS, type Weekday } from "@/lib/schedule";
 import { getUser } from "@/lib/user";
@@ -46,6 +46,7 @@ export type CourseFilters = {
   times?: string[];
   startsAfter?: string;
   distributions?: string[];
+  professors?: string[];
 };
 
 export type CoursePage = { courses: CourseCardData[]; nextCursor: number | null; total?: number };
@@ -61,7 +62,7 @@ const keywordFilters: Record<string, (value: string) => Prisma.CourseWhereInput>
   prof: (value) => ({ instructor: { displayName: insensitive(value) } }),
 };
 
-function courseQuery({ query = "", term, days = [], times = [], startsAfter, distributions = [] }: CourseFilters) {
+function courseQuery({ query = "", term, days = [], times = [], startsAfter, distributions = [], professors = [] }: CourseFilters) {
   const and: Prisma.CourseWhereInput[] = [];
   const text = query.replace(/\b(dist|dep|prof):(\S+)/gi, (_, key: string, value: string) => {
     and.push(keywordFilters[key.toLowerCase()](value));
@@ -82,6 +83,7 @@ function courseQuery({ query = "", term, days = [], times = [], startsAfter, dis
     });
   }
   if (distributions.length) and.push({ sectionAttributes: { some: { code: { in: distributions } } } });
+  if (professors.length) and.push({ instructor: { displayName: { in: professors } } });
   if (startsAfter) {
     and.push({ facultyMeet: { meetingTimes: { beginTime: { gte: startsAfter } } } });
   } else if (times.length) {
@@ -137,6 +139,8 @@ export const parseFilters = (
     times: params.startsAfter === undefined ? toList(params.stime) : [],
     startsAfter: startTimePattern.test(startsAfter) ? startsAfter : "",
     distributions: toList(params.dist),
+    // Repeated values preserve commas in names such as "Last, First".
+    professors: params.professors === undefined ? [] : [params.professors].flat(),
   };
 };
 
@@ -166,6 +170,24 @@ export const getFilterOptions = unstable_cache(
     };
   },
   ["course-filter-options"],
+  { revalidate: 3600 },
+);
+
+/** Only named instructors teaching visible courses in this term; cached separately per term. */
+export const getProfessorOptions = unstable_cache(
+  async (term: string) => {
+    const faculty = await prisma.faculty.findMany({
+      where: { courses: { some: { year: term, isShown: true } } },
+      distinct: ["displayName"],
+      select: { displayName: true },
+    });
+
+    return faculty
+      .map(({ displayName }) => ({ id: displayName, name: decodeHtml(displayName).trim() }))
+      .filter(({ name }) => name && !/^(t\.?\s*b\.?\s*a\.?|to be announced|staff|unknown)$/i.test(name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+  ["course-professor-options"],
   { revalidate: 3600 },
 );
 
