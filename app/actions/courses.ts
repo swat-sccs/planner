@@ -48,7 +48,10 @@ export async function getTerms() {
   return (await getFilterOptions()).terms;
 }
 
-/** Sections linked to a course (e.g. its labs, or a lab's lecture), from the scraper's comma-separated CRNs. */
+/**
+ * Sections linked to a course (e.g. its labs, or a lab's lecture), from the scraper's comma-separated CRNs.
+ * Those are bare CRNs ("29806"), while courseReferenceNumber has the term in front ("S202729806").
+ */
 export async function getLinkedSections(courseId: number) {
   const course = await prisma.course.findUnique({
     where: { id: z.number().int().positive().parse(courseId) },
@@ -56,9 +59,10 @@ export async function getLinkedSections(courseId: number) {
   });
   const crns = course?.linkedSections?.split(",").map((crn) => crn.trim()).filter(Boolean) ?? [];
   if (!course || !crns.length) return [];
+  const references = crns.slice(0, 50).map((crn) => course.year + crn);
 
   return prisma.course.findMany({
-    where: { year: course.year, isShown: true, courseReferenceNumber: { in: crns.slice(0, 50) } },
+    where: { year: course.year, isShown: true, courseReferenceNumber: { in: references } },
     select: {
       id: true,
       subject: true,
