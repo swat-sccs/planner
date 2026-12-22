@@ -12,6 +12,10 @@ export const formatTime = (time = "") => `${time.slice(0, 2)}:${time.slice(2)}`;
 /** "F2025" -> "Fall 2025" */
 export const termLabel = (term: string) => `${term.startsWith("F") ? "Fall" : "Spring"} ${term.slice(1)}`;
 
+/** The CRN students register with; the scraper stores it behind the term ("S202729806" -> "29806"). */
+export const registrationCrn = (reference: string, term: string) =>
+  reference.startsWith(term) ? reference.slice(term.length) : reference;
+
 /** Newest first; within a calendar year Fall comes after Spring. */
 export const sortTerms = (terms: string[]) =>
   [...terms].sort((a, b) => b.slice(1).localeCompare(a.slice(1)) || a.localeCompare(b));
