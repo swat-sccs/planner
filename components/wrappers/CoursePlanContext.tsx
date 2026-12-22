@@ -185,7 +185,8 @@ export default function CoursePlanContext({
         <CreatePlan
           planner={planner}
           newPlanInput={newPlanInput}
-          onHighlightCourse={planner.highlightCourse}
+          // Only the calendar highlights; here it would re-render every loaded card.
+          onHighlightCourse={results ? undefined : planner.highlightCourse}
         />
       </div>
     </>

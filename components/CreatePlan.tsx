@@ -40,19 +40,19 @@ function PlannedCourse({
 }: {
   course: CourseCardData;
   highlightTerm: boolean;
-  onHighlight: (courseReferenceNumber: string | null) => void;
+  onHighlight?: (courseReferenceNumber: string | null) => void;
   onRemove: () => void;
 }) {
   const title = decodeHtml(course.courseTitle);
 
   return (
     <div
-      onMouseEnter={() => onHighlight(course.courseReferenceNumber)}
-      onMouseLeave={() => onHighlight(null)}
-      onFocusCapture={() => onHighlight(course.courseReferenceNumber)}
+      onMouseEnter={() => onHighlight?.(course.courseReferenceNumber)}
+      onMouseLeave={() => onHighlight?.(null)}
+      onFocusCapture={() => onHighlight?.(course.courseReferenceNumber)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          onHighlight(null);
+          onHighlight?.(null);
         }
       }}
     >
@@ -123,7 +123,8 @@ export default function CreatePlan({
 }: {
   planner: Planner;
   newPlanInput: RefObject<HTMLInputElement | null>;
-  onHighlightCourse: (courseReferenceNumber: string | null) => void;
+  /** Called as courses are hovered or focused; omit it when nothing shows the highlight. */
+  onHighlightCourse?: (courseReferenceNumber: string | null) => void;
 }) {
   const { plans, selected } = planner;
   const header = useRef<HTMLDivElement>(null);
