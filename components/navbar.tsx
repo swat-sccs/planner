@@ -19,6 +19,7 @@ import AccountCircleIcon from "@mui/icons-material/AccountCircle";
 import InputIcon from "@mui/icons-material/Input";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useCookies } from "next-client-cookies";
+import Image from "next/image";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -27,7 +28,7 @@ import NotificationBell from "@/components/NotificationBell";
 import Search from "@/components/Search";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { siteConfig } from "@/config/site";
-import Logo from "../public/logo.svg";
+import logo from "../public/logo.svg";
 
 function Account({ className }: { className: string }) {
   const { data: session } = useSession();
@@ -107,7 +108,12 @@ export const Navbar = () => {
               href="/"
               onPressStart={remember("/")}
             >
-              <Logo className="h-9 lg:h-12" />
+              <Image
+                alt=""
+                className="h-9 w-auto lg:h-12"
+                loading="eager"
+                src={logo}
+              />
             </Link>
           </NavbarBrand>
 
