@@ -28,7 +28,6 @@ import NotificationBell from "@/components/NotificationBell";
 import Search from "@/components/Search";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { siteConfig } from "@/config/site";
-import logo from "../public/logo.svg";
 
 function Account({ className }: { className: string }) {
   const { data: session } = useSession();
@@ -111,8 +110,10 @@ export const Navbar = () => {
               <Image
                 alt=""
                 className="h-9 w-auto lg:h-12"
+                height={48}
                 loading="eager"
-                src={logo}
+                src="/logo.svg"
+                width={48}
               />
             </Link>
           </NavbarBrand>
