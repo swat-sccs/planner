@@ -1,8 +1,17 @@
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'" };
 
-/** Course data is scraped from HTML and still contains entities like `&amp;`. */
+/** Combining marks for accented letters: "&iacute;" is "i" plus an acute accent. */
+const ACCENTS: Record<string, string> = {
+  acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", ring: "\u030a",
+};
+
+/** Course data is scraped from HTML and still contains entities like `&amp;` and `&iacute;`. */
 export const decodeHtml = (text = "") =>
-  text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, entity: string) => ENTITIES[entity]);
+  text
+    .replace(/&([a-z])(acute|grave|circ|uml|tilde|cedil|ring);/gi, (_, letter: string, accent: string) =>
+      (letter + ACCENTS[accent.toLowerCase()]).normalize("NFC"),
+    )
+    .replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, entity: string) => ENTITIES[entity]);
 
 export const startTimePattern = /^(?:[01][0-9]|2[0-3])[0-5][0-9]$/;
 
