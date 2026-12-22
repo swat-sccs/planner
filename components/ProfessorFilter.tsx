@@ -44,7 +44,10 @@ export default function ProfessorFilter({
             </span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-72 max-w-[calc(100vw-2rem)] items-stretch gap-3 p-3">
+        <PopoverContent
+          aria-label="Choose professors"
+          className="w-72 max-w-[calc(100vw-2rem)] items-stretch gap-3 p-3"
+        >
           <Input
             autoFocus
             aria-label="Search professors"

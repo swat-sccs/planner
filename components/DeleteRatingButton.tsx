@@ -47,7 +47,7 @@ export default function DeleteRatingButton({ ratingId }: { ratingId: number }) {
           <DeleteOutlineRoundedIcon fontSize="small" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent>
+      <PopoverContent aria-label="Delete rating">
         <div className="flex max-w-60 flex-col gap-2 px-1 py-2">
           <p className="text-small font-bold">Delete this rating?</p>
           <p className="text-tiny text-default-500">
