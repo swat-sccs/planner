@@ -294,7 +294,7 @@ export default function CreatePlan({
                         variant="light"
                       />
                     </PopoverTrigger>
-                    <PopoverContent>
+                    <PopoverContent aria-label="Delete plan">
                       <div className="flex flex-col gap-2 px-1 py-2">
                         <p className="text-small font-bold">
                           Delete this plan?
