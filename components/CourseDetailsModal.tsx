@@ -28,7 +28,7 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { getCourseDetails, getLinkedSections } from "@/actions/courses";
 import { addCourse, getPlanOptions } from "@/actions/plans";
 import { announceCourseAdded } from "@/lib/courseAddedEvent";
-import { decodeHtml, termLabel } from "@/lib/format";
+import { decodeHtml, registrationCrn, termLabel } from "@/lib/format";
 import { WEEKDAYS, clockTime } from "@/lib/schedule";
 
 type CourseSummary = {
@@ -239,7 +239,8 @@ function Details({
     );
   }, [course.id, signedIn]);
 
-  const crn = details?.courseReferenceNumber?.trim();
+  const crn =
+    details && registrationCrn(details.courseReferenceNumber, details.year);
 
   async function copyCrn() {
     if (!crn) return;
