@@ -51,6 +51,9 @@ export type CourseFilters = {
 
 export type CoursePage = { courses: CourseCardData[]; nextCursor: number | null; total?: number };
 
+/** Each word adds joins to the search query, so its cost climbs steeply with their number. */
+const MAX_SEARCH_WORDS = 12;
+
 /** Free-text words, safe for both ILIKE and to_tsquery. */
 const words = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -65,10 +68,10 @@ const keywordFilters: Record<string, (value: string) => Prisma.CourseWhereInput>
 function courseQuery({ query = "", term, days = [], times = [], startsAfter, distributions = [], professors = [] }: CourseFilters) {
   const and: Prisma.CourseWhereInput[] = [];
   const text = query.replace(/\b(dist|dep|prof):(\S+)/gi, (_, key: string, value: string) => {
-    and.push(keywordFilters[key.toLowerCase()](value));
+    if (and.length < MAX_SEARCH_WORDS) and.push(keywordFilters[key.toLowerCase()](value));
     return " ";
   });
-  const terms = words(text);
+  const terms = [...new Set(words(text.toLowerCase()))].slice(0, MAX_SEARCH_WORDS);
 
   // Every word must match at least one field, so "cpsc 021" and "intro computer" narrow results.
   for (const word of terms) {
@@ -133,7 +136,8 @@ export const parseFilters = (
   const startsAfter = first(params.startsAfter) ?? "";
 
   return {
-    query: first(params.query) ?? fallback.query ?? "",
+    // Same limit as the getCourses action, so further pages load for whatever the first page accepted.
+    query: (first(params.query) ?? fallback.query ?? "").slice(0, 200),
     term: first(params.term) || fallback.term,
     days: toList(params.dotw),
     times: params.startsAfter === undefined ? toList(params.stime) : [],
