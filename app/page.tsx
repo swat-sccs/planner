@@ -29,7 +29,10 @@ async function searchCourses(params: SearchParams, cookieStore: CookieStore) {
   });
 
   const [professors, page] = await Promise.all([
-    getProfessorOptions(filters.term),
+    // Cached per term, so a made-up ?term= must not add an entry.
+    options.terms.includes(filters.term)
+      ? getProfessorOptions(filters.term)
+      : [],
     findCourses(filters),
   ]);
 
