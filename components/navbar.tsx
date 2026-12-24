@@ -98,7 +98,7 @@ export const Navbar = () => {
         isMenuOpen={isMenuOpen}
         onMenuOpenChange={(open) => setMenuPath(open ? pathname : null)}
       >
-        <NavbarContent className="lg:basis-full">
+        <NavbarContent as="div" className="lg:basis-full">
           <NavbarBrand as="div" className="max-w-10 gap-2 lg:mr-5 lg:max-w-fit">
             <Link
               as={NextLink}
@@ -136,7 +136,10 @@ export const Navbar = () => {
         </NavbarContent>
 
         {pathname === "/" || pathname === "/profs" ? (
-          <NavbarContent className="hidden lg:flex lg:w-full lg:basis-full">
+          <NavbarContent
+            as="div"
+            className="hidden lg:flex lg:w-full lg:basis-full"
+          >
             <Search />
           </NavbarContent>
         ) : null}
@@ -156,7 +159,7 @@ export const Navbar = () => {
           </NavbarItem>
         </NavbarContent>
 
-        <NavbarContent className="flex lg:hidden" justify="end">
+        <NavbarContent as="div" className="flex lg:hidden" justify="end">
           <NotificationBell />
           <ThemeSwitch />
           <NavbarMenuToggle

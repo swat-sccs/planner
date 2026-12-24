@@ -192,6 +192,7 @@ export default function PopularCourses({
 
               <div className="mt-3 min-h-[340px] flex-1">
                 <Bar
+                  aria-label="Bar chart of the courses in the most plans"
                   options={options}
                   data={{
                     labels: shown.map((course) =>
