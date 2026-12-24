@@ -36,7 +36,7 @@ export async function getCourseDetails(id: number) {
 /** The term's courses that appear in the most plans. */
 export async function getPopularCourses(year: string, take: number) {
   return prisma.course.findMany({
-    where: { year: term.parse(year), CoursePlan: { some: {} } },
+    where: { year: term.parse(year), isShown: true, CoursePlan: { some: {} } },
     select: { id: true, subject: true, courseNumber: true, courseTitle: true, _count: { select: { CoursePlan: true } } },
     orderBy: { CoursePlan: { _count: "desc" } },
     take: z.number().int().min(1).max(50).parse(take),
