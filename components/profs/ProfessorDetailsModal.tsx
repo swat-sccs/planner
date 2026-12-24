@@ -205,7 +205,7 @@ export default function ProfessorDetailsModal({
                               {rating.overallRating ?? "—"}
                             </Chip>
                           </div>
-                          <p className="text-sm leading-6 text-default-600">
+                          <p className="whitespace-pre-line break-words text-sm leading-6 text-default-600">
                             {rating.review || "No written review provided."}
                           </p>
                           <div className="text-xs font-medium text-default-500">
