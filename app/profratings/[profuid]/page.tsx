@@ -58,7 +58,9 @@ export default async function ProfRatingsPage({
               <Stars value={rating.overallRating} />
               <div>Difficulty:</div>
               <Stars value={rating.difficulty} />
-              <p className="mt-10">{rating.review}</p>
+              <p className="mt-10 whitespace-pre-line break-words">
+                {rating.review}
+              </p>
             </CardBody>
             <CardFooter>
               {rating.termTaken} {rating.yearTaken}
