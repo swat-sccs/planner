@@ -2,6 +2,7 @@
 
 import { addToast } from "@heroui/react";
 import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
 import {
   startTransition,
   useOptimistic,
@@ -11,9 +12,7 @@ import {
 } from "react";
 
 import * as actions from "@/actions/plans";
-import Calendar from "@/components/Calendar";
 import CreatePlan from "@/components/CreatePlan";
-import FullCourseList from "@/components/FullCourseList";
 import { announceCourseAdded } from "@/lib/courseAddedEvent";
 import type {
   CourseCardData,
@@ -21,6 +20,10 @@ import type {
   CoursePage,
   PlanData,
 } from "@/lib/courses";
+
+// Each page shows only one of these, so it should only download that one.
+const Calendar = dynamic(() => import("@/components/Calendar"));
+const FullCourseList = dynamic(() => import("@/components/FullCourseList"));
 
 /** Plan state shared by the sidebar, course list and calendar: optimistic on top of the server's `getPlans()`. */
 function usePlanner(
