@@ -32,6 +32,8 @@ const securityHeaders = [
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Load only the components each page uses.
+  experimental: { optimizePackageImports: ["@heroui/react"] },
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
