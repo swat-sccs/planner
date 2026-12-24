@@ -49,22 +49,27 @@ export async function getTerms() {
 }
 
 /**
- * Sections linked to a course (e.g. its labs, or a lab's lecture), from the scraper's comma-separated CRNs.
- * Those are bare CRNs ("29806"), while courseReferenceNumber has the term in front ("S202729806").
+ * The sets of sections that can be registered for along with a course (e.g. a lab and its recitation).
+ * The scraper stores bare CRNs, "+" within a set and "," between sets: "29806+29811,29807+29812".
+ * courseReferenceNumber has the term in front ("S202729806").
  */
 export async function getLinkedSections(courseId: number) {
   const course = await prisma.course.findUnique({
     where: { id: z.number().int().positive().parse(courseId) },
     select: { year: true, linkedSections: true },
   });
-  const crns = course?.linkedSections?.split(",").map((crn) => crn.trim()).filter(Boolean) ?? [];
-  if (!course || !crns.length) return [];
-  const references = crns.slice(0, 50).map((crn) => course.year + crn);
+  const sets = [...new Set(course?.linkedSections?.split(","))]
+    .map((set) => set.split("+").map((crn) => crn.trim()).filter(Boolean))
+    .filter((set) => set.length)
+    .slice(0, 50);
+  if (!course || !sets.length) return [];
+  const references = [...new Set(sets.flat())].map((crn) => course.year + crn);
 
-  return prisma.course.findMany({
+  const sections = await prisma.course.findMany({
     where: { year: course.year, isShown: true, courseReferenceNumber: { in: references } },
     select: {
       id: true,
+      courseReferenceNumber: true,
       subject: true,
       courseNumber: true,
       courseTitle: true,
@@ -74,4 +79,11 @@ export async function getLinkedSections(courseId: number) {
     },
     orderBy: [{ courseNumber: "asc" }, { id: "asc" }],
   });
+  const byReference = new Map(sections.map((section) => [section.courseReferenceNumber, section]));
+
+  return sets
+    .map((set) => set.map((crn) => byReference.get(course.year + crn)))
+    // Nobody can register for a set with a section that is hidden or missing.
+    .filter((set) => set.every((section) => section !== undefined))
+    .sort(([a], [b]) => sections.indexOf(a) - sections.indexOf(b));
 }

@@ -39,7 +39,8 @@ type CourseSummary = {
 };
 type CourseDetails = NonNullable<Awaited<ReturnType<typeof getCourseDetails>>>;
 type PlanOption = Awaited<ReturnType<typeof getPlanOptions>>[number];
-type LinkedSection = Awaited<ReturnType<typeof getLinkedSections>>[number];
+type LinkedSet = Awaited<ReturnType<typeof getLinkedSections>>[number];
+type LinkedSection = LinkedSet[number];
 
 /** Scraped descriptions are HTML; render them as text. */
 const plainText = (html: string) =>
@@ -134,61 +135,69 @@ function Meeting({ meeting: m }: { meeting: MeetingTimes }) {
 }
 
 function LinkedSections({
-  sections,
+  sets,
   onOpen,
 }: {
-  sections: LinkedSection[];
+  sets: LinkedSet[];
   onOpen: (section: LinkedSection) => void;
 }) {
   return (
     <section className="shrink-0">
       <h3 className="font-bold">Linked sections</h3>
       <p className="text-xs text-default-500">
-        Register for one of these alongside this section.
+        {sets.some((set) => set.length > 1)
+          ? "Register for one of these sets alongside this section."
+          : "Register for one of these alongside this section."}
       </p>
       <ul className="mt-2 flex max-h-40 flex-col gap-2 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent">
-        {sections.map((section) => {
-          const { days, time } = meetingSummary(
-            section.facultyMeet.meetingTimes
-          );
+        {sets.map((set) => (
+          <li
+            key={set.map(({ id }) => id).join("+")}
+            className="shrink-0 divide-y divide-default-200 overflow-hidden rounded-xl border border-default-200"
+          >
+            {set.map((section) => {
+              const { days, time } = meetingSummary(
+                section.facultyMeet.meetingTimes
+              );
 
-          return (
-            <li key={section.id}>
-              <button
-                type="button"
-                className="flex w-full items-center gap-3 rounded-xl border border-default-200 px-3 py-2 text-left transition-colors hover:bg-default-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onClick={() => onOpen(section)}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">
-                    {section.subject} {section.courseNumber}
-                    {section.scheduleTypeDescription
-                      ? ` · ${section.scheduleTypeDescription}`
-                      : ""}
-                  </span>
-                  <span className="block truncate text-xs text-default-500">
-                    {[days, time].filter(Boolean).join(" · ") ||
-                      "Schedule unavailable"}
-                  </span>
-                </span>
-                <Chip
-                  color={section.seatsAvailable > 0 ? "default" : "danger"}
-                  size="sm"
-                  variant="flat"
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-default-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                  onClick={() => onOpen(section)}
                 >
-                  {section.seatsAvailable > 0
-                    ? `${section.seatsAvailable} seats`
-                    : "Full"}
-                </Chip>
-                <ChevronRightRoundedIcon
-                  aria-hidden
-                  className="text-default-400"
-                  fontSize="small"
-                />
-              </button>
-            </li>
-          );
-        })}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">
+                      {section.subject} {section.courseNumber}
+                      {section.scheduleTypeDescription
+                        ? ` · ${section.scheduleTypeDescription}`
+                        : ""}
+                    </span>
+                    <span className="block truncate text-xs text-default-500">
+                      {[days, time].filter(Boolean).join(" · ") ||
+                        "Schedule unavailable"}
+                    </span>
+                  </span>
+                  <Chip
+                    color={section.seatsAvailable > 0 ? "default" : "danger"}
+                    size="sm"
+                    variant="flat"
+                  >
+                    {section.seatsAvailable > 0
+                      ? `${section.seatsAvailable} seats`
+                      : "Full"}
+                  </Chip>
+                  <ChevronRightRoundedIcon
+                    aria-hidden
+                    className="text-default-400"
+                    fontSize="small"
+                  />
+                </button>
+              );
+            })}
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -219,7 +228,7 @@ function Details({
   // undefined while loading, null if the course couldn't be loaded.
   const [details, setDetails] = useState<CourseDetails | null>();
   const [plans, setPlans] = useState<PlanOption[]>();
-  const [linked, setLinked] = useState<LinkedSection[]>([]);
+  const [linked, setLinked] = useState<LinkedSet[]>([]);
   const [addedTo, setAddedTo] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [adding, startAdding] = useTransition();
@@ -337,7 +346,7 @@ function Details({
             <Meeting meeting={details.facultyMeet.meetingTimes} />
 
             {linked.length > 0 ? (
-              <LinkedSections sections={linked} onOpen={onOpenLinked} />
+              <LinkedSections sets={linked} onOpen={onOpenLinked} />
             ) : null}
 
             {details.sectionAttributes.length > 0 ? (
