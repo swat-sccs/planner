@@ -169,6 +169,7 @@ export default function RatingForm({
             <Autocomplete
               isRequired
               label="Professor"
+              clearButtonProps={{ "aria-label": "Clear professor" }}
               labelPlacement="outside"
               placeholder="Search professors"
               variant="bordered"
@@ -198,6 +199,7 @@ export default function RatingForm({
               isRequired
               isDisabled={!courses}
               label="Course"
+              clearButtonProps={{ "aria-label": "Clear course" }}
               labelPlacement="outside"
               placeholder={
                 courses ? "Search courses" : "Select a professor first"
