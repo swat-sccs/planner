@@ -92,13 +92,16 @@ type AccentedNames = Awaited<ReturnType<typeof getAccentedNames>>;
 
 const matching = (names: string[], word: string) => names.filter((name) => foldAccents(name).includes(foldAccents(word)));
 
+/** What was typed, and the same without accents, so "María" also finds "Maria". */
+const spellings = (word: string) => [...new Set([word, foldAccents(word)])];
+
 const titleFilters = (word: string, { titles }: AccentedNames): Prisma.CourseWhereInput[] => [
-  { courseTitle: insensitive(word) },
+  ...spellings(word).map((spelling) => ({ courseTitle: insensitive(spelling) })),
   { courseTitle: { in: matching(titles, word) } },
 ];
 
 const instructorFilters = (word: string, { instructors }: AccentedNames): Prisma.FacultyWhereInput[] => [
-  { displayName: insensitive(word) },
+  ...spellings(word).map((spelling) => ({ displayName: insensitive(spelling) })),
   { displayName: { in: matching(instructors, word) } },
 ];
 
