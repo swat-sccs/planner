@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { professorNameFilter } from "@/lib/courses";
 import prisma from "@/lib/prisma";
 import { ratingSchema, type RatingInput } from "@/lib/ratings";
 import { refreshAvgRating } from "@/lib/ratingStats";
@@ -91,9 +92,7 @@ export async function searchProfs(query = "") {
   const profs = await prisma.faculty.findMany({
     where: {
       uid: { in: [...byUid.keys()].filter((uid): uid is string => uid !== null && uid !== TBA_UID) },
-      AND: (z.string().max(100).parse(query).match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => ({
-        displayName: { contains: word, mode: "insensitive" as const },
-      })),
+      ...(await professorNameFilter(z.string().max(100).parse(query))),
     },
     select: { id: true, uid: true, displayName: true, courses: { distinct: ["subject"], select: { subject: true } } },
     orderBy: { displayName: "asc" },

@@ -13,6 +13,8 @@ import {
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { useState } from "react";
 
+import { foldAccents } from "@/lib/format";
+
 export default function ProfessorFilter({
   options,
   value,
@@ -24,7 +26,7 @@ export default function ProfessorFilter({
 }) {
   const [search, setSearch] = useState("");
   const matches = options.filter(({ name }) =>
-    name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+    foldAccents(name).includes(foldAccents(search.trim()))
   );
 
   return (
