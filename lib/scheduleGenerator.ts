@@ -14,11 +14,16 @@ export function getCompatibleSections<T extends ScheduleSection>(
   );
 }
 
-/** Generate schedules with one section from each course group in the same term. */
 export function generateSchedules<T extends ScheduleSection>(
-  sectionGroups: T[][]
+  sectionGroups: T[][],
+  maxResults = 100
 ): T[][] {
-  if (sectionGroups.length === 0) return [];
+  if (!Number.isSafeInteger(maxResults) || maxResults < 1) {
+    throw new RangeError("maxResults must be a positive integer");
+  }
+  if (!sectionGroups.length || sectionGroups.some((group) => !group.length)) {
+    return [];
+  }
 
   const schedules: T[][] = [];
   const selected: T[] = [];
@@ -36,6 +41,7 @@ export function generateSchedules<T extends ScheduleSection>(
       selected.push(section);
       backtrack(index + 1);
       selected.pop();
+      if (schedules.length >= maxResults) break;
     }
   }
 
