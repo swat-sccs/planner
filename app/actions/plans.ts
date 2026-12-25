@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import { getFilterOptions, planSelect } from "@/lib/courses";
 import prisma from "@/lib/prisma";
+import { findScheduleSectionGroups } from "@/lib/scheduleCourseData";
+import { searchSchedules } from "@/lib/scheduleGenerator";
 import { getUser, requireUser } from "@/lib/user";
 
 const id = z.number().int().positive();
@@ -108,4 +110,24 @@ export async function getPlanOptions() {
         orderBy: { id: "asc" },
       })
     : [];
+}
+
+/** Generate alternative schedules for the caller's existing plan without modifying it. */
+export async function getScheduleAlternatives(planId: number) {
+  const plan = await prisma.coursePlan.findUniqueOrThrow({
+    where: await owned(planId),
+    select: {
+      year: true,
+      courses: { select: { id: true, year: true }, orderBy: { id: "asc" }, take: 11 },
+    },
+  });
+  if (plan.courses.length > 10) {
+    throw new Error("Schedule generation supports at most 10 selected courses");
+  }
+  if (plan.courses.some(({ year }) => year !== plan.year)) {
+    throw new Error("All selected courses must belong to the plan's semester");
+  }
+
+  const groups = await findScheduleSectionGroups(plan.year, plan.courses.map(({ id }) => id));
+  return searchSchedules(groups);
 }
