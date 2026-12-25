@@ -27,6 +27,7 @@ import { signIn } from "next-auth/react";
 import { useRef, useState, type RefObject } from "react";
 import { useDebouncedCallback } from "use-debounce";
 
+import ScheduleAlternatives from "@/components/ScheduleAlternatives";
 import { generateColorFromName } from "@/components/primitives";
 import type { Planner } from "@/components/wrappers/CoursePlanContext";
 import type { CourseCardData } from "@/lib/courses";
@@ -343,6 +344,13 @@ export default function CreatePlan({
                 )}
               </div>
             </section>
+
+            {selected ? (
+              <ScheduleAlternatives
+                key={`${selected.id}:${selected.year}:${courses.map(({ id }) => id).join(",")}`}
+                plan={selected}
+              />
+            ) : null}
 
             {mixedTerms ? (
               <div className="shrink-0 rounded-lg bg-danger-50 px-3 py-2 text-center text-xs font-semibold text-danger-600 dark:bg-danger-50/10">
