@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { decodeHtml, sortTerms, startTimePattern, toList } from "@/lib/format";
+import { ACCENTS, decodeHtml, foldAccents, sortTerms, startTimePattern, toList } from "@/lib/format";
 import prisma from "@/lib/prisma";
 import { WEEKDAYS, type Weekday } from "@/lib/schedule";
 import { getUser } from "@/lib/user";
@@ -55,20 +55,72 @@ export type CoursePage = { courses: CourseCardData[]; nextCursor: number | null;
 const MAX_SEARCH_WORDS = 12;
 
 /** Free-text words, safe for both ILIKE and to_tsquery. */
-const words = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+const words = (text: string) => text.normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? [];
 
 const insensitive = (value: string) => ({ contains: value, mode: Prisma.QueryMode.insensitive });
 
-const keywordFilters: Record<string, (value: string) => Prisma.CourseWhereInput> = {
+/**
+ * Titles and instructors with accented letters. They are stored as HTML codes ("N&uacute;&ntilde;ez"),
+ * which a text search on what someone types can't match, and there are few enough to compare here.
+ */
+const getAccentedNames = unstable_cache(
+  async () => {
+    const codes = Object.keys(ACCENTS).map((accent) => ({ contains: `${accent};` }));
+    const [courses, faculty] = await Promise.all([
+      prisma.course.findMany({
+        where: { isShown: true, OR: codes.map((courseTitle) => ({ courseTitle })) },
+        distinct: ["courseTitle"],
+        select: { courseTitle: true },
+      }),
+      prisma.faculty.findMany({
+        where: { OR: codes.map((displayName) => ({ displayName })) },
+        distinct: ["displayName"],
+        select: { displayName: true },
+      }),
+    ]);
+
+    return {
+      titles: courses.map(({ courseTitle }) => courseTitle),
+      instructors: faculty.map(({ displayName }) => displayName),
+    };
+  },
+  ["accented-names"],
+  { revalidate: 3600 },
+);
+
+type AccentedNames = Awaited<ReturnType<typeof getAccentedNames>>;
+
+const matching = (names: string[], word: string) => names.filter((name) => foldAccents(name).includes(foldAccents(word)));
+
+const titleFilters = (word: string, { titles }: AccentedNames): Prisma.CourseWhereInput[] => [
+  { courseTitle: insensitive(word) },
+  { courseTitle: { in: matching(titles, word) } },
+];
+
+const instructorFilters = (word: string, { instructors }: AccentedNames): Prisma.FacultyWhereInput[] => [
+  { displayName: insensitive(word) },
+  { displayName: { in: matching(instructors, word) } },
+];
+
+/** Professors whose name contains every word of `text`, with or without its accents. */
+export async function professorNameFilter(text: string): Promise<Prisma.FacultyWhereInput> {
+  const names = await getAccentedNames();
+  return { AND: words(text).map((word) => ({ OR: instructorFilters(word, names) })) };
+}
+
+const keywordFilters: Record<string, (value: string, names: AccentedNames) => Prisma.CourseWhereInput> = {
   dist: (value) => ({ sectionAttributes: { some: { code: insensitive(value) } } }),
   dep: (value) => ({ subject: insensitive(value) }),
-  prof: (value) => ({ instructor: { displayName: insensitive(value) } }),
+  prof: (value, names) => ({ instructor: { OR: instructorFilters(value, names) } }),
 };
 
-function courseQuery({ query = "", term, days = [], times = [], startsAfter, distributions = [], professors = [] }: CourseFilters) {
+function courseQuery(
+  { query = "", term, days = [], times = [], startsAfter, distributions = [], professors = [] }: CourseFilters,
+  names: AccentedNames,
+) {
   const and: Prisma.CourseWhereInput[] = [];
   const text = query.replace(/\b(dist|dep|prof):(\S+)/gi, (_, key: string, value: string) => {
-    if (and.length < MAX_SEARCH_WORDS) and.push(keywordFilters[key.toLowerCase()](value));
+    if (and.length < MAX_SEARCH_WORDS) and.push(keywordFilters[key.toLowerCase()](value, names));
     return " ";
   });
   const terms = [...new Set(words(text.toLowerCase()))].slice(0, MAX_SEARCH_WORDS);
@@ -77,11 +129,11 @@ function courseQuery({ query = "", term, days = [], times = [], startsAfter, dis
   for (const word of terms) {
     and.push({
       OR: [
-        { courseTitle: insensitive(word) },
+        ...titleFilters(word, names),
         { subject: insensitive(word) },
         { courseNumber: insensitive(word) },
         { sectionAttributes: { some: { code: insensitive(word) } } },
-        { instructor: { displayName: insensitive(word) } },
+        { instructor: { OR: instructorFilters(word, names) } },
       ],
     });
   }
@@ -110,7 +162,7 @@ function courseQuery({ query = "", term, days = [], times = [], startsAfter, dis
 }
 
 export async function findCourses(filters: CourseFilters, cursor?: number | null): Promise<CoursePage> {
-  const { where, orderBy } = courseQuery(filters);
+  const { where, orderBy } = courseQuery(filters, await getAccentedNames());
   const [rows, total] = await Promise.all([
     prisma.course.findMany({
       where,
