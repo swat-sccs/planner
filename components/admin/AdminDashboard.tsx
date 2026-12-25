@@ -43,6 +43,8 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   year: "numeric",
+  // Campus time, so the server and the browser print the same day.
+  timeZone: "America/New_York",
 });
 
 const activityDateFormatter = new Intl.DateTimeFormat("en-US", {
