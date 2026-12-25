@@ -10,12 +10,17 @@ import {
   Spinner,
   useDisclosure,
 } from "@heroui/react";
+import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 
 import { getScheduleAlternatives } from "@/actions/plans";
 import type { PlanData } from "@/lib/courses";
 import { decodeHtml, registrationCrn, startTimePattern } from "@/lib/format";
 import { clockTime, WEEKDAYS } from "@/lib/schedule";
+
+const Calendar = dynamic(() => import("@/components/Calendar"), {
+  loading: () => <Spinner label="Loading calendar…" />,
+});
 
 type Results = Awaited<ReturnType<typeof getScheduleAlternatives>>;
 
@@ -71,7 +76,7 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
         isOpen={isOpen}
         onOpenChange={onOpenChange}
         scrollBehavior="inside"
-        size="lg"
+        size="5xl"
       >
         <ModalContent>
           <ModalHeader>Schedule alternatives</ModalHeader>
@@ -90,7 +95,7 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                     ? `Schedule ${index + 1} of ${count}`
                     : results.searchLimitReached
                       ? "Search limit reached before a schedule was found."
-                      : "No schedules without known time conflicts were found."}
+                      : "No schedules match the selected courses and their linked section requirements. Check that your plan includes required labs or recitations."}
                 </p>
                 {results.searchLimitReached || results.resultLimitReached ? (
                   <p className="text-xs text-default-500">
@@ -98,51 +103,54 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                   </p>
                 ) : null}
                 {schedule ? (
-                  <ul className="space-y-2">
-                    {schedule.map((course) => {
-                      const meeting = course.facultyMeet.meetingTimes;
-                      const days = WEEKDAYS.filter((day) => meeting[day])
-                        .map((day) =>
-                          day
-                            .slice(0, 3)
-                            .replace(/^./, (letter) => letter.toUpperCase())
-                        )
-                        .join(", ");
-                      const timed =
-                        days &&
-                        startTimePattern.test(meeting.beginTime) &&
-                        startTimePattern.test(meeting.endTime);
-                      return (
-                        <li
-                          key={course.id}
-                          className="rounded-lg border border-default-200 p-3 text-sm"
-                        >
-                          <p className="font-semibold">
-                            {course.subject} {course.courseNumber} —{" "}
-                            {decodeHtml(course.courseTitle)}
-                          </p>
-                          <p className="text-default-600">
-                            {timed
-                              ? `${days} · ${clockTime(meeting.beginTime)} – ${clockTime(meeting.endTime)}`
-                              : "Meeting time not set"}
-                          </p>
-                          <p className="text-xs text-default-500">
-                            {decodeHtml(course.instructor.displayName)} · CRN{" "}
-                            {registrationCrn(
-                              course.courseReferenceNumber,
-                              course.year
-                            )}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <>
+                    <Calendar courses={schedule} preview />
+                    <ul className="space-y-2">
+                      {schedule.map((course) => {
+                        const meeting = course.facultyMeet.meetingTimes;
+                        const days = WEEKDAYS.filter((day) => meeting[day])
+                          .map((day) =>
+                            day
+                              .slice(0, 3)
+                              .replace(/^./, (letter) => letter.toUpperCase())
+                          )
+                          .join(", ");
+                        const timed =
+                          days &&
+                          startTimePattern.test(meeting.beginTime) &&
+                          startTimePattern.test(meeting.endTime);
+                        return (
+                          <li
+                            key={course.id}
+                            className="rounded-lg border border-default-200 p-3 text-sm"
+                          >
+                            <p className="font-semibold">
+                              {course.subject} {course.courseNumber} —{" "}
+                              {decodeHtml(course.courseTitle)}
+                            </p>
+                            <p className="text-default-600">
+                              {timed
+                                ? `${days} · ${clockTime(meeting.beginTime)} – ${clockTime(meeting.endTime)}`
+                                : "Meeting time not set"}
+                            </p>
+                            <p className="text-xs text-default-500">
+                              {decodeHtml(course.instructor.displayName)} · CRN{" "}
+                              {registrationCrn(
+                                course.courseReferenceNumber,
+                                course.year
+                              )}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
                 ) : null}
                 {count ? (
                   <p className="text-xs text-default-500">
-                    Check required linked sections, seat availability and any
-                    unset meeting times before registering. Your plan has not
-                    changed.
+                    Linked sections are checked against the available
+                    registration data. Check seat availability and any unset
+                    meeting times before registering. Your plan has not changed.
                   </p>
                 ) : null}
               </>

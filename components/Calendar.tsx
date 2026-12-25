@@ -28,7 +28,8 @@ function dayHeader({ date }: DayHeaderContentArg) {
 }
 
 function eventContent({ event, timeText }: EventContentArg) {
-  const { courseNumber, daColor, instructor, room, subject } = event.extendedProps;
+  const { courseNumber, daColor, instructor, room, subject } =
+    event.extendedProps;
 
   return (
     <div
@@ -62,10 +63,12 @@ export default function Calendar({
   courses,
   highlightedCourseReferenceNumber,
   planId,
+  preview = false,
 }: {
   courses: CourseCardData[];
   highlightedCourseReferenceNumber?: string | null;
   planId?: number;
+  preview?: boolean;
 }) {
   const { events, start, end } = useMemo(() => {
     const events = toCalendarEvents(courses);
@@ -75,13 +78,17 @@ export default function Calendar({
   const unscheduled = courses.filter(
     ({ facultyMeet }) => !facultyMeet.meetingTimes.beginTime
   ).length;
-  const emptyMessage = !planId
-    ? "Create a plan and add courses to see your weekly schedule."
-    : courses.length === 0
-      ? "Courses you add to this plan will appear here."
-      : events.length === 0
-        ? "None of this plan's courses have a scheduled meeting time."
-        : null;
+  const emptyMessage = preview
+    ? events.length === 0
+      ? "None of these courses have a scheduled meeting time."
+      : null
+    : !planId
+      ? "Create a plan and add courses to see your weekly schedule."
+      : courses.length === 0
+        ? "Courses you add to this plan will appear here."
+        : events.length === 0
+          ? "None of this plan's courses have a scheduled meeting time."
+          : null;
   const weekends = events.some(({ daysOfWeek }) =>
     daysOfWeek?.some((day: number) => day === 0 || day === 6)
   );
@@ -91,10 +98,10 @@ export default function Calendar({
       {VIEWS.map(({ view, display }) => (
         <div
           key={view}
-          className={`${display} col-span-12 h-[90%] flex-col font-sans font-normal sm:h-[83vh] sm:px-5 md:col-span-9`}
+          className={`${display} col-span-12 flex-col font-sans font-normal md:col-span-9 ${preview ? "h-[360px] sm:h-[480px]" : "h-[90%] sm:h-[83vh] sm:px-5"}`}
         >
           <div className="planner-calendar relative h-full w-full overflow-hidden rounded-xl border border-slate-200/80 bg-white/70 shadow-sm backdrop-blur-sm dark:border-slate-700/70 dark:bg-slate-950/30">
-            {planId ? (
+            {planId && !preview ? (
               <div className="absolute left-3 top-2 z-10">
                 <CalendarExportButton planId={planId} />
               </div>
@@ -118,7 +125,9 @@ export default function Calendar({
             <FullCalendar
               expandRows
               allDaySlot={false}
-              dayHeaderContent={dayHeader}
+              dayHeaderContent={
+                preview ? ({ date }) => weekday.format(date) : dayHeader
+              }
               editable={false}
               eventContent={eventContent}
               eventClassNames={({ event }) =>
@@ -135,8 +144,10 @@ export default function Calendar({
               height="100%"
               initialView={view}
               noEventsContent={() => null}
-              nowIndicator
+              nowIndicator={!preview}
               plugins={[timeGridPlugin, listPlugin]}
+              listDayFormat={preview ? { weekday: "long" } : undefined}
+              listDaySideFormat={preview ? false : undefined}
               stickyHeaderDates
               buttonText={{ timeGridWeek: "Week", listWeek: "Agenda" }}
               slotDuration="01:00:00"
