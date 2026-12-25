@@ -33,7 +33,11 @@ export async function findScheduleSectionGroups(
   const requested = ids.map((id) => byId.get(id)!);
   const sections = await prisma.course.findMany({
     where: { year: term, isShown: true, OR: requested },
-    select: { ...courseSelect, scheduleTypeDescription: true },
+    select: {
+      ...courseSelect,
+      scheduleTypeDescription: true,
+      linkedSections: true,
+    },
     orderBy: { id: "asc" },
   });
 

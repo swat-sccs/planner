@@ -29,6 +29,12 @@ export const termLabel = (term: string) => `${term.startsWith("F") ? "Fall" : "S
 export const registrationCrn = (reference: string, term: string) =>
   reference.startsWith(term) ? reference.slice(term.length) : reference;
 
+export function parseLinkedSectionSets(linkedSections?: string | null): string[][] {
+  return [...new Set(linkedSections?.split(","))]
+    .map((set) => set.split("+").map((crn) => crn.trim()).filter(Boolean))
+    .filter((set) => set.length);
+}
+
 /** Newest first; within a calendar year Fall comes after Spring. */
 export const sortTerms = (terms: string[]) =>
   [...terms].sort((a, b) => b.slice(1).localeCompare(a.slice(1)) || a.localeCompare(b));

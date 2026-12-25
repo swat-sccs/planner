@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import { findCourses, getFilterOptions } from "@/lib/courses";
-import { startTimePattern } from "@/lib/format";
+import { parseLinkedSectionSets, startTimePattern } from "@/lib/format";
 import prisma from "@/lib/prisma";
 
 const text = z.string().max(100);
@@ -58,10 +58,7 @@ export async function getLinkedSections(courseId: number) {
     where: { id: z.number().int().positive().parse(courseId) },
     select: { year: true, linkedSections: true },
   });
-  const sets = [...new Set(course?.linkedSections?.split(","))]
-    .map((set) => set.split("+").map((crn) => crn.trim()).filter(Boolean))
-    .filter((set) => set.length)
-    .slice(0, 50);
+  const sets = parseLinkedSectionSets(course?.linkedSections).slice(0, 50);
   if (!course || !sets.length) return [];
   const references = [...new Set(sets.flat())].map((crn) => course.year + crn);
 

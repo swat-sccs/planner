@@ -1,7 +1,13 @@
 import type { CourseCardData } from "@/lib/courses";
+import { parseLinkedSectionSets } from "@/lib/format";
 import { findTimeConflict } from "@/lib/schedule";
 
 export type ScheduleSection = Pick<CourseCardData, "id" | "facultyMeet">;
+
+type LinkedScheduleSection = ScheduleSection &
+  Pick<CourseCardData, "year" | "courseReferenceNumber"> & {
+    linkedSections: string | null;
+  };
 
 function canAddSection(section: ScheduleSection, selected: ScheduleSection[]) {
   return (
@@ -18,7 +24,7 @@ export function getCompatibleSections<T extends ScheduleSection>(
 }
 
 /** Bound both the number of results and the number of candidate sections examined. */
-export function searchSchedules<T extends ScheduleSection>(
+export function searchSchedules<T extends LinkedScheduleSection>(
   sectionGroups: T[][],
   maxResults = 100,
   maxChecks = 10_000
@@ -36,6 +42,47 @@ export function searchSchedules<T extends ScheduleSection>(
   let searchLimitReached = false;
   let resultLimitReached = false;
 
+  const linkedSets = new Map(
+    sectionGroups
+      .flat()
+      .map((section) => [
+        section.id,
+        parseLinkedSectionSets(section.linkedSections).map((set) =>
+          set.map((crn) => section.year + crn)
+        ),
+      ])
+  );
+
+  const remainingReferences = new Array<Set<string>>(sectionGroups.length + 1);
+  remainingReferences[sectionGroups.length] = new Set();
+  for (let index = sectionGroups.length - 1; index >= 0; index--) {
+    remainingReferences[index] = new Set([
+      ...remainingReferences[index + 1],
+      ...sectionGroups[index].map(
+        ({ courseReferenceNumber }) => courseReferenceNumber
+      ),
+    ]);
+  }
+
+  function linkedSectionsPossible(nextIndex: number) {
+    const chosen = new Set(
+      selected.map(({ courseReferenceNumber }) => courseReferenceNumber)
+    );
+    return selected.every((section) => {
+      const sets = linkedSets.get(section.id) ?? [];
+      return (
+        !sets.length ||
+        sets.some((set) =>
+          set.every(
+            (reference) =>
+              chosen.has(reference) ||
+              remainingReferences[nextIndex].has(reference)
+          )
+        )
+      );
+    });
+  }
+
   function backtrack(index: number) {
     if (index === sectionGroups.length) {
       if (schedules.length === maxResults) resultLimitReached = true;
@@ -52,7 +99,7 @@ export function searchSchedules<T extends ScheduleSection>(
       if (!canAddSection(section, selected)) continue;
 
       selected.push(section);
-      backtrack(index + 1);
+      if (linkedSectionsPossible(index + 1)) backtrack(index + 1);
       selected.pop();
       if (searchLimitReached || resultLimitReached) return;
     }
@@ -64,7 +111,7 @@ export function searchSchedules<T extends ScheduleSection>(
   return { schedules, searchLimitReached, resultLimitReached };
 }
 
-export function generateSchedules<T extends ScheduleSection>(
+export function generateSchedules<T extends LinkedScheduleSection>(
   sectionGroups: T[][],
   maxResults = 100
 ): T[][] {
