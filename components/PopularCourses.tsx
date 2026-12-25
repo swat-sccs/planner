@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  addToast,
   Button,
   ButtonGroup,
   Card,
@@ -53,7 +54,15 @@ export default function PopularCourses({
 
   function selectTerm(next: string) {
     setTerm(next);
-    startTransition(async () => setCourses(await getPopularCourses(next, 20)));
+    startTransition(async () => {
+      try {
+        setCourses(await getPopularCourses(next, 20));
+      } catch {
+        // Keep the chart and the chosen semester in step.
+        setTerm(term);
+        addToast({ title: "Couldn't load that semester.", color: "danger" });
+      }
+    });
   }
 
   function openCourse(course: Course) {
