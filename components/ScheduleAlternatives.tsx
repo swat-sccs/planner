@@ -56,8 +56,12 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
         isDisabled={invalid || pending}
         onPress={generate}
       >
-        Generate schedules
+        Auto-generate schedules
       </Button>
+      <p className="mt-1 text-xs text-default-500">
+        Find alternative sections of your selected courses without time
+        conflicts.
+      </p>
       {invalid ? (
         <p className="mt-1 text-xs text-default-500">
           Select at most 10 courses from the plan&apos;s semester.
