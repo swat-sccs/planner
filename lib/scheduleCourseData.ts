@@ -43,3 +43,28 @@ export async function findScheduleSectionGroups(
 
   return groupScheduleSections(requested, sections);
 }
+
+export async function findGeneratedSchedule(
+  term: string,
+  sourceIds: number[],
+  scheduleIds: number[]
+) {
+  const groups = await findScheduleSectionGroups(term, sourceIds);
+  const selectedIds = new Set(scheduleIds);
+
+  if (
+    !groups.length ||
+    selectedIds.size !== scheduleIds.length ||
+    selectedIds.size !== groups.length
+  ) {
+    throw new Error("Select exactly one section for each planned course");
+  }
+
+  return groups.map((group) => {
+    const selected = group.filter(({ id }) => selectedIds.has(id));
+    if (selected.length !== 1) {
+      throw new Error("The schedule no longer matches the selected courses");
+    }
+    return selected[0];
+  });
+}
