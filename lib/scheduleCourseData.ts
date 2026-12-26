@@ -3,6 +3,7 @@ import "server-only";
 import { courseSelect } from "@/lib/courses";
 import prisma from "@/lib/prisma";
 import { groupScheduleSections } from "@/lib/scheduleCourseGroups";
+import { searchSchedules } from "@/lib/scheduleGenerator";
 
 const identitySelect = {
   year: true,
@@ -60,11 +61,18 @@ export async function findGeneratedSchedule(
     throw new Error("Select exactly one section for each planned course");
   }
 
-  return groups.map((group) => {
+  const schedule = groups.map((group) => {
     const selected = group.filter(({ id }) => selectedIds.has(id));
     if (selected.length !== 1) {
       throw new Error("The schedule no longer matches the selected courses");
     }
     return selected[0];
   });
+
+  //reuse the generator to check conflicts and linked sections
+  if (!searchSchedules(schedule.map((section) => [section]), 1).schedules.length) {
+    throw new Error("The schedule has conflicting times or invalid linked sections");
+  }
+
+  return schedule;
 }
