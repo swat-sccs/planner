@@ -22,6 +22,7 @@ import {
 import type { PlanData } from "@/lib/courses";
 import { decodeHtml, registrationCrn, startTimePattern } from "@/lib/format";
 import { clockTime, WEEKDAYS } from "@/lib/schedule";
+import { MAX_SCHEDULE_SECTIONS } from "@/lib/scheduleGenerator";
 
 const Calendar = dynamic(() => import("@/components/Calendar"), {
   loading: () => <Spinner label="Loading calendar…" />,
@@ -40,7 +41,7 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
   const [saving, startSaving] = useTransition();
   const [saveFailed, setSaveFailed] = useState(false);
   const invalid =
-    plan.courses.length > 10 ||
+    plan.courses.length > MAX_SCHEDULE_SECTIONS ||
     plan.courses.some(({ year }) => year !== plan.year);
   const schedule = results?.schedules[index];
   const count = results?.schedules.length ?? 0;
@@ -107,7 +108,8 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
       </p>
       {invalid ? (
         <p className="mt-1 text-xs text-default-500">
-          Select at most 10 courses from the plan&apos;s semester.
+          Select at most {MAX_SCHEDULE_SECTIONS} sections from the plan&apos;s
+          semester.
         </p>
       ) : null}
       <Modal
@@ -125,8 +127,7 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
             {pending ? <Spinner label="Finding schedules…" /> : null}
             {failed ? (
               <p role="alert" className="text-sm text-danger">
-                Could not generate schedules. Check your selected courses and
-                try again.
+                Unable to generate schedules. Please try again.
               </p>
             ) : null}
             {results && !pending ? (
@@ -135,16 +136,37 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                   {count
                     ? `Schedule ${index + 1} of ${count}`
                     : results.searchLimitReached
-                      ? "Search limit reached before a schedule was found."
-                      : "No schedules match the selected courses and their linked section requirements. Check that your plan includes required labs or recitations."}
+                      ? "Search limit reached. Try selecting fewer courses."
+                      : results.unavailableLinkedSection
+                        ? `No compatible linked sections found for ${results.unavailableLinkedSection.subject} ${results.unavailableLinkedSection.courseNumber}.`
+                        : "No conflict-free schedules found. Try removing a course."}
                 </p>
-                {results.searchLimitReached || results.resultLimitReached ? (
+                {!count &&
+                !results.searchLimitReached &&
+                results.conflictingSections ? (
+                  <p className="text-xs text-default-500">
+                    Conflicting courses:{" "}
+                    {results.conflictingSections
+                      .map(
+                        ({ subject, courseNumber, scheduleTypeDescription }) =>
+                          `${subject} ${courseNumber} (${scheduleTypeDescription})`
+                      )
+                      .join(" and ")}
+                  </p>
+                ) : null}
+                {count > 0 &&
+                (results.searchLimitReached || results.resultLimitReached) ? (
                   <p className="text-xs text-default-500">
                     The search was limited; additional alternatives may exist.
                   </p>
                 ) : null}
                 {schedule ? (
                   <>
+                    {schedule.length > results.selectedGroupCount ? (
+                      <p className="text-xs text-default-500">
+                        Includes required linked sections.
+                      </p>
+                    ) : null}
                     <Calendar courses={schedule} preview />
                     <ul className="space-y-2">
                       {schedule.map((course) => {
@@ -189,9 +211,8 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                 ) : null}
                 {count ? (
                   <p className="text-xs text-default-500">
-                    Linked sections are checked against the available
-                    registration data. Check seat availability and any unset
-                    meeting times before registering. Your plan has not changed.
+                    Check seat availability and any unset meeting times before
+                    registering. Your plan has not changed.
                   </p>
                 ) : null}
                 {schedule && showSaveForm ? (
