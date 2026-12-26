@@ -3,7 +3,11 @@ import "server-only";
 import { courseSelect } from "@/lib/courses";
 import prisma from "@/lib/prisma";
 import { groupScheduleSections } from "@/lib/scheduleCourseGroups";
-import { searchSchedules } from "@/lib/scheduleGenerator";
+import {
+  linkedSectionReferences,
+  MAX_SCHEDULE_SECTIONS,
+  searchSchedules,
+} from "@/lib/scheduleGenerator";
 
 const identitySelect = {
   year: true,
@@ -13,13 +17,19 @@ const identitySelect = {
   scheduleTypeDescription: true,
 } as const;
 
-//find alt sections for selected courses
+const sectionSelect = {
+  ...courseSelect,
+  scheduleTypeDescription: true,
+  linkedSections: true,
+} as const;
+
+const MAX_LINKED_REFERENCES = 2_000;
+
 export async function findScheduleSectionGroups(
   term: string,
   courseIds: number[]
 ) {
   const ids = [...new Set(courseIds)];
-  if (!ids.length) return [];
 
   const selected = await prisma.course.findMany({
     where: { id: { in: ids }, year: term, isShown: true },
@@ -34,15 +44,49 @@ export async function findScheduleSectionGroups(
   const requested = ids.map((id) => byId.get(id)!);
   const sections = await prisma.course.findMany({
     where: { year: term, isShown: true, OR: requested },
-    select: {
-      ...courseSelect,
-      scheduleTypeDescription: true,
-      linkedSections: true,
-    },
+    select: sectionSelect,
     orderBy: { id: "asc" },
   });
 
-  return groupScheduleSections(requested, sections);
+  // Follow the exact registration references, not every section of an optional course.
+  const linkedSections: typeof sections = [];
+  const seen = new Set(
+    sections.map(({ courseReferenceNumber }) => courseReferenceNumber)
+  );
+  let frontier = sections;
+  let lookupLimitReached = false;
+  for (let depth = 0; frontier.length; depth++) {
+    const references = [
+      ...new Set(
+        frontier.flatMap((section) => linkedSectionReferences(section).flat())
+      ),
+    ].filter((reference) => !seen.has(reference));
+    if (!references.length) break;
+    if (
+      depth >= MAX_SCHEDULE_SECTIONS ||
+      seen.size + references.length > MAX_LINKED_REFERENCES
+    ) {
+      lookupLimitReached = true;
+      break;
+    }
+    references.forEach((reference) => seen.add(reference));
+    frontier = await prisma.course.findMany({
+      where: {
+        year: term,
+        isShown: true,
+        courseReferenceNumber: { in: references },
+      },
+      select: sectionSelect,
+      orderBy: { id: "asc" },
+    });
+    linkedSections.push(...frontier);
+  }
+
+  return {
+    groups: groupScheduleSections(requested, sections),
+    linkedSections,
+    lookupLimitReached,
+  };
 }
 
 export async function findGeneratedSchedule(
@@ -50,29 +94,36 @@ export async function findGeneratedSchedule(
   sourceIds: number[],
   scheduleIds: number[]
 ) {
-  const groups = await findScheduleSectionGroups(term, sourceIds);
+  const { groups, linkedSections } = await findScheduleSectionGroups(
+    term,
+    sourceIds
+  );
   const selectedIds = new Set(scheduleIds);
 
   if (
     !groups.length ||
     selectedIds.size !== scheduleIds.length ||
-    selectedIds.size !== groups.length
+    selectedIds.size > MAX_SCHEDULE_SECTIONS
   ) {
-    throw new Error("Select exactly one section for each planned course");
+    throw new Error("Invalid schedule sections");
   }
 
-  const schedule = groups.map((group) => {
-    const selected = group.filter(({ id }) => selectedIds.has(id));
-    if (selected.length !== 1) {
-      throw new Error("The schedule no longer matches the selected courses");
-    }
-    return selected[0];
+  const selectedGroups = groups.map((group) =>
+    group.filter(({ id }) => selectedIds.has(id))
+  );
+  if (selectedGroups.some((group) => group.length !== 1)) {
+    throw new Error("The schedule no longer matches the selected courses");
+  }
+
+  const { schedules } = searchSchedules(selectedGroups, 1, 10_000, {
+    linkedSections: linkedSections.filter(({ id }) => selectedIds.has(id)),
+    requiredIds: selectedIds,
   });
-
-  //reuse the generator to check conflicts and linked sections
-  if (!searchSchedules(schedule.map((section) => [section]), 1).schedules.length) {
-    throw new Error("The schedule has conflicting times or invalid linked sections");
+  if (!schedules.length) {
+    throw new Error(
+      "The schedule has conflicting times or invalid linked sections"
+    );
   }
 
-  return schedule;
+  return schedules[0];
 }

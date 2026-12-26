@@ -6,12 +6,12 @@ import { z } from "zod";
 import { getFilterOptions, planSelect } from "@/lib/courses";
 import prisma from "@/lib/prisma";
 import { findGeneratedSchedule, findScheduleSectionGroups } from "@/lib/scheduleCourseData";
-import { searchSchedules } from "@/lib/scheduleGenerator";
+import { MAX_SCHEDULE_SECTIONS, searchSchedules } from "@/lib/scheduleGenerator";
 import { getUser, requireUser } from "@/lib/user";
 
 const id = z.number().int().positive();
 const planName = z.string().trim().min(1).max(100);
-const scheduleIds = z.array(id).min(1).max(10);
+const scheduleIds = z.array(id).min(1).max(MAX_SCHEDULE_SECTIONS);
 const MAX_PLANS = 50;
 
 // Every write is scoped to the caller (a plan they don't own is a P2025 "not found")
@@ -118,11 +118,11 @@ async function getScheduleSource(where: Awaited<ReturnType<typeof owned>>) {
     where,
     select: {
       year: true,
-      courses: { select: { id: true, year: true }, orderBy: { id: "asc" }, take: 11 },
+      courses: { select: { id: true, year: true }, orderBy: { id: "asc" }, take: MAX_SCHEDULE_SECTIONS + 1 },
     },
   });
-  if (plan.courses.length > 10) {
-    throw new Error("Schedule generation supports at most 10 selected courses");
+  if (plan.courses.length > MAX_SCHEDULE_SECTIONS) {
+    throw new Error(`Schedule generation supports at most ${MAX_SCHEDULE_SECTIONS} selected sections`);
   }
   if (plan.courses.some(({ year }) => year !== plan.year)) {
     throw new Error("All selected courses must belong to the plan's semester");
@@ -134,8 +134,13 @@ async function getScheduleSource(where: Awaited<ReturnType<typeof owned>>) {
 /** Generate alternative schedules for the caller's existing plan without modifying it. */
 export async function getScheduleAlternatives(planId: number) {
   const { year, courseIds } = await getScheduleSource(await owned(planId));
-  const groups = await findScheduleSectionGroups(year, courseIds);
-  return searchSchedules(groups);
+  const { groups, linkedSections, lookupLimitReached } = await findScheduleSectionGroups(year, courseIds);
+  const result = searchSchedules(groups, 100, 10_000, { linkedSections });
+  return {
+    ...result,
+    selectedGroupCount: groups.length,
+    searchLimitReached: result.searchLimitReached || lookupLimitReached,
+  };
 }
 
 export async function saveGeneratedSchedule(
