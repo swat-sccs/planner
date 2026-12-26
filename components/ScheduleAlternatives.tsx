@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Input,
   Modal,
   ModalBody,
   ModalContent,
@@ -29,6 +30,8 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
   const [results, setResults] = useState<Results | null>(null);
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [showSaveForm, setShowSaveForm] = useState(false);
+  const [name, setName] = useState("");
   const [pending, startTransition] = useTransition();
   const invalid =
     plan.courses.length > 10 ||
@@ -40,6 +43,8 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
     setResults(null);
     setIndex(0);
     setFailed(false);
+    setShowSaveForm(false);
+    setName("");
     onOpen();
     startTransition(async () => {
       try {
@@ -48,6 +53,12 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
         setFailed(true);
       }
     });
+  }
+
+  function openSaveForm() {
+    const suffix = ` (Alternative ${index + 1})`;
+    setName(plan.name.slice(0, 100 - suffix.length) + suffix);
+    setShowSaveForm(true);
   }
 
   if (!plan.courses.length || plan.id <= 0) return null;
@@ -153,6 +164,14 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                     meeting times before registering. Your plan has not changed.
                   </p>
                 ) : null}
+                {schedule && showSaveForm ? (
+                  <Input
+                    label="New plan name"
+                    maxLength={100}
+                    value={name}
+                    onValueChange={setName}
+                  />
+                ) : null}
               </>
             ) : null}
           </ModalBody>
@@ -173,6 +192,15 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                 }
               >
                 Next
+              </Button>
+              <Button
+                color="primary"
+                variant="flat"
+                onPress={() =>
+                  showSaveForm ? setShowSaveForm(false) : openSaveForm()
+                }
+              >
+                {showSaveForm ? "Cancel" : "Save as new plan"}
               </Button>
             </ModalFooter>
           ) : null}
