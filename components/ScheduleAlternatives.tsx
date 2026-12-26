@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  addToast,
   Button,
   Input,
   Modal,
@@ -14,7 +15,10 @@ import {
 import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 
-import { getScheduleAlternatives } from "@/actions/plans";
+import {
+  getScheduleAlternatives,
+  saveGeneratedSchedule,
+} from "@/actions/plans";
 import type { PlanData } from "@/lib/courses";
 import { decodeHtml, registrationCrn, startTimePattern } from "@/lib/format";
 import { clockTime, WEEKDAYS } from "@/lib/schedule";
@@ -26,13 +30,15 @@ const Calendar = dynamic(() => import("@/components/Calendar"), {
 type Results = Awaited<ReturnType<typeof getScheduleAlternatives>>;
 
 export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
-  const { isOpen, onOpen, onOpenChange } = useDisclosure();
+  const { isOpen, onOpen, onClose, onOpenChange } = useDisclosure();
   const [results, setResults] = useState<Results | null>(null);
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState(false);
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [name, setName] = useState("");
   const [pending, startTransition] = useTransition();
+  const [saving, startSaving] = useTransition();
+  const [saveFailed, setSaveFailed] = useState(false);
   const invalid =
     plan.courses.length > 10 ||
     plan.courses.some(({ year }) => year !== plan.year);
@@ -44,6 +50,7 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
     setIndex(0);
     setFailed(false);
     setShowSaveForm(false);
+    setSaveFailed(false);
     setName("");
     onOpen();
     startTransition(async () => {
@@ -58,7 +65,27 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
   function openSaveForm() {
     const suffix = ` (Alternative ${index + 1})`;
     setName(plan.name.slice(0, 100 - suffix.length) + suffix);
+    setSaveFailed(false);
     setShowSaveForm(true);
+  }
+
+  function save() {
+    if (!schedule || !name.trim() || saving) return;
+
+    setSaveFailed(false);
+    startSaving(async () => {
+      try {
+        await saveGeneratedSchedule(
+          plan.id,
+          name.trim(),
+          schedule.map(({ id }) => id)
+        );
+        addToast({ title: "Schedule saved as a new plan.", color: "success" });
+        onClose();
+      } catch {
+        setSaveFailed(true);
+      }
+    });
   }
 
   if (!plan.courses.length || plan.id <= 0) return null;
@@ -69,7 +96,7 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
         className="w-full"
         color="primary"
         variant="flat"
-        isDisabled={invalid || pending}
+        isDisabled={invalid || pending || saving}
         onPress={generate}
       >
         Auto-generate schedules
@@ -86,6 +113,9 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
       <Modal
         isOpen={isOpen}
         onOpenChange={onOpenChange}
+        isDismissable={!saving}
+        isKeyboardDismissDisabled={saving}
+        hideCloseButton={saving}
         scrollBehavior="inside"
         size="5xl"
       >
@@ -165,43 +195,66 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                   </p>
                 ) : null}
                 {schedule && showSaveForm ? (
-                  <Input
-                    label="New plan name"
-                    maxLength={100}
-                    value={name}
-                    onValueChange={setName}
-                  />
+                  <>
+                    <Input
+                      label="New plan name"
+                      maxLength={100}
+                      value={name}
+                      isDisabled={saving}
+                      onValueChange={setName}
+                    />
+                    {saveFailed ? (
+                      <p role="alert" className="text-sm text-danger">
+                        Could not save the schedule. Check your plan limit and
+                        try again, or regenerate the alternatives.
+                      </p>
+                    ) : null}
+                  </>
                 ) : null}
               </>
             ) : null}
           </ModalBody>
           {count > 0 && !pending ? (
-            <ModalFooter className="justify-between">
+            <ModalFooter className="flex-wrap justify-between">
               <Button
                 variant="flat"
-                isDisabled={index === 0}
+                isDisabled={index === 0 || saving || showSaveForm}
                 onPress={() => setIndex((value) => Math.max(0, value - 1))}
               >
                 Previous
               </Button>
               <Button
                 variant="flat"
-                isDisabled={index >= count - 1}
+                isDisabled={index >= count - 1 || saving || showSaveForm}
                 onPress={() =>
                   setIndex((value) => Math.min(count - 1, value + 1))
                 }
               >
                 Next
               </Button>
-              <Button
-                color="primary"
-                variant="flat"
-                onPress={() =>
-                  showSaveForm ? setShowSaveForm(false) : openSaveForm()
-                }
-              >
-                {showSaveForm ? "Cancel" : "Save as new plan"}
-              </Button>
+              {showSaveForm ? (
+                <>
+                  <Button
+                    variant="flat"
+                    isDisabled={saving}
+                    onPress={() => setShowSaveForm(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    color="primary"
+                    isDisabled={!name.trim() || saving}
+                    isLoading={saving}
+                    onPress={save}
+                  >
+                    Save plan
+                  </Button>
+                </>
+              ) : (
+                <Button color="primary" variant="flat" onPress={openSaveForm}>
+                  Save as new plan
+                </Button>
+              )}
             </ModalFooter>
           ) : null}
         </ModalContent>
