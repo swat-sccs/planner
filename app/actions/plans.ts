@@ -151,14 +151,24 @@ export async function saveGeneratedSchedule(
   const source = await getScheduleSource(where);
   const schedule = await findGeneratedSchedule(source.year, source.courseIds, ids);
 
-  const plan = await prisma.coursePlan.create({
-    data: {
-      name: parsedName,
-      year: source.year,
-      userId: where.userId,
-      courses: { connect: schedule.map(({ id }) => ({ id })) },
-    },
-    select: planSelect,
+  //create and select the new plan in a single transaction
+  const plan = await prisma.$transaction(async (tx) => {
+    const created = await tx.coursePlan.create({
+      data: {
+        name: parsedName,
+        year: source.year,
+        userId: where.userId,
+        courses: { connect: schedule.map(({ id }) => ({ id })) },
+      },
+      select: planSelect,
+    });
+
+    await tx.user.update({
+      where: { id: where.userId },
+      data: { lastSelectedPlan: String(created.id) },
+    });
+
+    return created;
   });
 
   refresh();
