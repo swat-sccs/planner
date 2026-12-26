@@ -95,7 +95,7 @@ export default function Calendar({
 
   return (
     <div className="col-span-12 lg:col-span-9">
-      {VIEWS.map(({ view, display }) => (
+      {(preview ? [{ view: "timeGridWeek", display: "flex" }] : VIEWS).map(({ view, display }) => (
         <div
           key={view}
           className={`${display} col-span-12 flex-col font-sans font-normal md:col-span-9 ${preview ? "h-[360px] sm:h-[480px]" : "h-[90%] sm:h-[83vh] sm:px-5"}`}
@@ -136,7 +136,7 @@ export default function Calendar({
                   : []
               }
               events={events}
-              headerToolbar={{
+              headerToolbar={preview ? false : {
                 start: "",
                 center: "",
                 end: "timeGridWeek,listWeek",
