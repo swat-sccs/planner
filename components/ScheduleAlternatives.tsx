@@ -7,7 +7,6 @@ import {
   Modal,
   ModalBody,
   ModalContent,
-  ModalFooter,
   ModalHeader,
   Spinner,
   useDisclosure,
@@ -161,6 +160,65 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                   </p>
                 ) : null}
                 {schedule ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="flat"
+                        isDisabled={index === 0 || saving || showSaveForm}
+                        onPress={() => setIndex((value) => Math.max(0, value - 1))}
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        variant="flat"
+                        isDisabled={index >= count - 1 || saving || showSaveForm}
+                        onPress={() => setIndex((value) => Math.min(count - 1, value + 1))}
+                      >
+                        Next
+                      </Button>
+                      {!showSaveForm ? (
+                        <Button color="primary" variant="flat" onPress={openSaveForm}>
+                          Save as new plan
+                        </Button>
+                      ) : null}
+                    </div>
+                    {showSaveForm ? (
+                      <>
+                        <Input
+                          label="New plan name"
+                          maxLength={100}
+                          value={name}
+                          isDisabled={saving}
+                          onValueChange={setName}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="flat"
+                            isDisabled={saving}
+                            onPress={() => setShowSaveForm(false)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            color="primary"
+                            isDisabled={!name.trim() || saving}
+                            isLoading={saving}
+                            onPress={save}
+                          >
+                            Save plan
+                          </Button>
+                        </div>
+                        {saveFailed ? (
+                          <p role="alert" className="text-sm text-danger">
+                            Could not save the schedule. Check your plan limit and
+                            try again, or regenerate the alternatives.
+                          </p>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+                {schedule ? (
                   <>
                     {schedule.length > results.selectedGroupCount ? (
                       <p className="text-xs text-default-500">
@@ -215,69 +273,11 @@ export default function ScheduleAlternatives({ plan }: { plan: PlanData }) {
                     registering. Your plan has not changed.
                   </p>
                 ) : null}
-                {schedule && showSaveForm ? (
-                  <>
-                    <Input
-                      label="New plan name"
-                      maxLength={100}
-                      value={name}
-                      isDisabled={saving}
-                      onValueChange={setName}
-                    />
-                    {saveFailed ? (
-                      <p role="alert" className="text-sm text-danger">
-                        Could not save the schedule. Check your plan limit and
-                        try again, or regenerate the alternatives.
-                      </p>
-                    ) : null}
-                  </>
-                ) : null}
+
               </>
             ) : null}
           </ModalBody>
-          {count > 0 && !pending ? (
-            <ModalFooter className="flex-wrap justify-between">
-              <Button
-                variant="flat"
-                isDisabled={index === 0 || saving || showSaveForm}
-                onPress={() => setIndex((value) => Math.max(0, value - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="flat"
-                isDisabled={index >= count - 1 || saving || showSaveForm}
-                onPress={() =>
-                  setIndex((value) => Math.min(count - 1, value + 1))
-                }
-              >
-                Next
-              </Button>
-              {showSaveForm ? (
-                <>
-                  <Button
-                    variant="flat"
-                    isDisabled={saving}
-                    onPress={() => setShowSaveForm(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    color="primary"
-                    isDisabled={!name.trim() || saving}
-                    isLoading={saving}
-                    onPress={save}
-                  >
-                    Save plan
-                  </Button>
-                </>
-              ) : (
-                <Button color="primary" variant="flat" onPress={openSaveForm}>
-                  Save as new plan
-                </Button>
-              )}
-            </ModalFooter>
-          ) : null}
+
         </ModalContent>
       </Modal>
     </div>
