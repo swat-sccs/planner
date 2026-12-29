@@ -11,9 +11,10 @@ import {
   useDisclosure,
 } from "@heroui/react";
 import ClearAllRoundedIcon from "@mui/icons-material/ClearAllRounded";
+import ArrowUpwardRoundedIcon from "@mui/icons-material/ArrowUpwardRounded";
 import SearchOffRoundedIcon from "@mui/icons-material/SearchOffRounded";
 import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useInView } from "react-intersection-observer";
 
 import { getCourses } from "@/actions/courses";
@@ -53,6 +54,9 @@ export default function FullCourseList({
   const [cursor, setCursor] = useState(page.nextCursor);
   const [loading, startLoading] = useTransition();
   const [active, setActive] = useState<CourseCardData | null>(null);
+  const resultsPanel = useRef<HTMLDivElement>(null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const modal = useDisclosure();
   const { ref } = useInView({
     rootMargin: "240px",
@@ -91,13 +95,17 @@ export default function FullCourseList({
   }
 
   return (
-    <div className="col-span-12 min-h-0 lg:col-span-7">
-      <div className="h-[60vh] overflow-x-clip overflow-y-scroll scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent lg:h-[88vh]">
+    <div className="relative col-span-12 min-h-0 lg:col-span-7">
+      <div
+        ref={resultsPanel}
+        className="h-[60vh] overflow-x-clip overflow-y-scroll scrollbar-thin scrollbar-thumb-accent-500 scrollbar-track-transparent lg:h-[88vh]"
+        onScroll={(event) => setShowBackToTop(event.currentTarget.scrollTop > 400)}
+      >
         <div className="flex min-h-full flex-col gap-3 pr-1">
           <div className="sticky top-0 z-20 flex flex-col gap-3 rounded-xl border border-default-200 bg-background/95 px-4 py-3 shadow-sm backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-bold text-foreground">
+                <h1 ref={resultsHeading} tabIndex={-1} className="text-base font-bold text-foreground">
                   Course results
                 </h1>
                 <Chip size="sm" variant="flat">
@@ -184,6 +192,24 @@ export default function FullCourseList({
           ) : null}
         </div>
       </div>
+
+      {showBackToTop ? (
+        <Button
+          isIconOnly
+          aria-label="Back to top of course results"
+          className="absolute bottom-5 right-5 z-30 rounded-full shadow-lg"
+          color="primary"
+          onPress={() => {
+            resultsHeading.current?.focus({ preventScroll: true });
+            resultsPanel.current?.scrollTo({
+              top: 0,
+              behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+            });
+          }}
+        >
+          <ArrowUpwardRoundedIcon />
+        </Button>
+      ) : null}
 
       <CourseDetailsModal
         course={active}
