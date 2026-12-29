@@ -197,8 +197,8 @@ export default function FullCourseList({
         <Button
           isIconOnly
           aria-label="Back to top of course results"
-          className="absolute bottom-5 right-5 z-30 rounded-full shadow-lg"
-          color="primary"
+          className="absolute bottom-5 right-5 z-30 rounded-full border-2 border-white shadow-lg"
+          style={{ backgroundColor: "#f46523", color: "#171717" }}
           onPress={() => {
             resultsHeading.current?.focus({ preventScroll: true });
             resultsPanel.current?.scrollTo({
